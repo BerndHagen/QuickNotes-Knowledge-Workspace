@@ -98,7 +98,7 @@ function NavIconButton({ icon: Icon, label, onClick, className = '' }) {
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`qn-square-control inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-nav-subtle transition-colors duration-fast hover:bg-nav-hover hover:text-nav-text ${className}`}
+      className={`qn-square-control inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-nav-subtle transition-colors duration-fast hover:text-nav-text ${Icon === Plus ? 'qn-nav-add' : 'hover:bg-nav-hover'} ${className}`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
     </button>

@@ -29,14 +29,16 @@ QuickNotes currently supports ten canonical workspace types. Document, Paper, an
 
 - Focused content surfaces share a soft one-pixel green border. Plus controls
   share the neutral raised surface, subtle one-pixel border and shadow-free
-  hover treatment in both themes.
+  hover treatment in both themes. Navigation add controls remain plain icons,
+  with no border or background; hover changes only their foreground color.
 - The notes-list heading contains its count with matching typography. Hover
   previews summarize canonical tasks, progress, milestones, agenda, journal,
   shopping, weekly and spatial content instead of relying on rich-text HTML.
 - Project task menus copy the title and description together. Copy content in
-  workspace actions (or More actions on mobile) copies readable structured
+  the workspace context menu (or More actions on mobile) copies readable structured
   content, including project briefs and task descriptions, and spatial text.
   Drawings and images remain available through Export.
+  Copy and Share use existing menus without adding an action bar above editors.
 - Every workspace uses the existing view/edit sharing model. Structured
   viewers can switch sections; spatial viewers can inspect and navigate.
   Checked note and atomic spatial saves preserve newer local drafts and pause

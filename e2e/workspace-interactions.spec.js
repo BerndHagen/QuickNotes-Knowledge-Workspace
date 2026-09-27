@@ -26,7 +26,10 @@ test('uses consistent plus controls, previews and clipboard actions in both them
   await page.getByRole('menuitem', { name: 'Copy title and description' }).click()
   const readClipboard = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
   await expect.poll(readClipboard).toBe(`${title}\n\n${description}`)
-  await page.getByRole('button', { name: 'Copy content', exact: true }).click()
+  await expect(page.locator('.qn-workspace-actions')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Copy content', exact: true })).toHaveCount(0)
+  await project.locator('.qn-structured-summary').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Copy content', exact: true }).click()
   await expect.poll(readClipboard).toContain(description)
   await expect(page.locator('.qn-note-count').locator('..')).toHaveText(/All notes \(\d+\)/i)
   const countStyle = await page.locator('.qn-note-count').evaluate((element) => {
@@ -40,7 +43,7 @@ test('uses consistent plus controls, previews and clipboard actions in both them
     await page.evaluate((value) => document.documentElement.classList.toggle('dark', value), dark)
     const add = project.getByRole('button', { name: 'Add task to Backlog' })
     await add.hover()
-    const styles = await page.locator('button:has(> svg.lucide-plus):visible').evaluateAll((buttons) => buttons.map((button) => {
+    const styles = await page.locator('button:not(.qn-nav-add):has(> svg.lucide-plus):visible').evaluateAll((buttons) => buttons.map((button) => {
       const style = getComputedStyle(button)
       const reference = document.createElement('span')
       reference.style.border = '1px solid var(--qn-border-subtle)'
@@ -58,6 +61,20 @@ test('uses consistent plus controls, previews and clipboard actions in both them
     }))
     expect(styles.length).toBeGreaterThan(3)
     for (const style of styles) expect(style).toEqual({ borders: ['1px', '1px', '1px', '1px'], colorMatches: true, borderMatches: true, shadow: 'none' })
+    const navigationAdds = page.getByRole('navigation', { name: 'Workspace', exact: true }).locator('.qn-nav-add')
+    await expect(navigationAdds).toHaveCount(2)
+    for (const icon of await navigationAdds.all()) {
+      await page.mouse.move(0, 0)
+      await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(icon).toHaveCSS('border-width', '0px')
+      await icon.hover()
+      await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(icon).toHaveCSS('box-shadow', 'none')
+      await page.mouse.down()
+      await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await page.mouse.move(0, 0)
+      await page.mouse.up()
+    }
     await project.getByRole('tab', { name: /^Board/i }).focus()
     await expect(project).toHaveCSS('outline-width', '1px')
     await page.locator('.note-card', { hasText: 'Clipboard and preview project' }).hover()
@@ -69,5 +86,11 @@ test('uses consistent plus controls, previews and clipboard actions in both them
     await page.screenshot({ path: testInfo.outputPath(dark ? 'project-dark.png' : 'project-light.png') })
     await page.keyboard.press('Escape')
   }
+  await page.setViewportSize({ width: 390, height: 844 })
+  if (!await project.isVisible()) await page.locator('.note-card', { hasText: 'Clipboard and preview project' }).click()
+  await page.getByRole('button', { name: 'More actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Copy content', exact: true }).click()
+  await expect.poll(readClipboard).toContain(description)
+  await expectNoHorizontalOverflow(page)
   expect(errors).toEqual([])
 })

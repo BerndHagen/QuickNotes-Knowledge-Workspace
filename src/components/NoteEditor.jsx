@@ -496,19 +496,6 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
                   setSpecializedContextMenu({ x: e.clientX, y: e.clientY })
                 }}
               >
-                {!showBack && (
-                  <div className="qn-workspace-actions" aria-label="Workspace actions">
-                    <button type="button" className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-ui-sm hover:bg-surface-hover" onClick={() => void copyWorkspaceContent(note)}>
-                      <Copy className="h-4 w-4" aria-hidden="true" />Copy content
-                    </button>
-                    {cloudEnabled && !isShared && (
-                      <button type="button" className="inline-flex items-center gap-1.5 rounded-control border border-subtle px-2 py-1 text-ui-sm hover:bg-surface-hover" onClick={() => setShareModalOpen(true, note.id)}>
-                        <Share2 className="h-4 w-4" aria-hidden="true" />Share
-                      </button>
-                    )}
-                    <IconButton ref={menuButtonRef} icon={MoreVertical} label={t('editor.moreActions', 'More actions')} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)} />
-                  </div>
-                )}
                 {showBack && (
                   <div className="qn-ribbon-note-bar grid min-h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2">
                     <div className="min-w-0 justify-self-start">
@@ -1136,6 +1123,15 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
           label={NOTE_TYPE_CONFIG[note.noteType]?.name || 'Note'}
           width={220}
         >
+          <MenuItem icon={Copy} onClick={() => { void copyWorkspaceContent(note); setSpecializedContextMenu(null) }}>
+            Copy content
+          </MenuItem>
+          {cloudEnabled && !isShared && (
+            <MenuItem icon={Share2} onClick={() => { setShareModalOpen(true, note.id); setSpecializedContextMenu(null) }}>
+              {t('editor.share', 'Share note')}
+            </MenuItem>
+          )}
+          <MenuSeparator />
           {!isReadOnly && (
             <MenuItem icon={Mic} onClick={() => { setVoiceInputActive(true); setSpecializedContextMenu(null) }}>
               {t('editor.voiceInput', 'Voice input')}

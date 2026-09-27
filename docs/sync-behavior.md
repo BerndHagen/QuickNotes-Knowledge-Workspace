@@ -46,8 +46,8 @@ workspace; they cannot save changes. Realtime, online/visibility events and a
 editing with explicit conflict review, not character/object-level automatic
 merging or live cursors.
 
-All ten workspace types expose sharing through the workspace actions or More
-actions menu. Invitations are created only after the owner's current content
+All ten workspace types expose sharing through the existing context or More
+actions menus. Invitations are created only after the owner's current content
 has synced. Shared structured drafts survive reload and reconnect in the
 current account's cache, and are included in the pending sync indicator.
 Revoked access purges the local shared cache. View access never permits writes.

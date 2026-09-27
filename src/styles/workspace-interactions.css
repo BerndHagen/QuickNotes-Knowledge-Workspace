@@ -15,20 +15,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Covers the shared Button/IconButton and existing native plus controls.
-   Explicitly override variant/toolbar treatments in both themes. */
-button:has(> svg.lucide-plus) {
+/* Workspace add controls use a raised surface. Navigation keeps plain icons. */
+button:not(.qn-nav-add):has(> svg.lucide-plus) {
   border: 1px solid var(--qn-border-subtle) !important;
   background: var(--qn-surface-raised) !important;
   color: var(--qn-text) !important;
   box-shadow: none !important;
 }
 
-button:has(> svg.lucide-plus):enabled:hover {
+button:not(.qn-nav-add):has(> svg.lucide-plus):enabled:hover {
   background: var(--qn-surface-hover) !important;
 }
 
-button:has(> svg.lucide-plus):enabled:active {
+button:not(.qn-nav-add):has(> svg.lucide-plus):enabled:active {
   background: var(--qn-surface-active) !important;
 }
 
@@ -36,13 +35,8 @@ button:has(> svg.lucide-plus):disabled {
   opacity: 0.5;
 }
 
-.qn-workspace-actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 0.375rem 0.75rem;
-  border-bottom: 1px solid var(--qn-border-subtle);
-  background: var(--qn-surface-raised);
+.qn-nav-add {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
