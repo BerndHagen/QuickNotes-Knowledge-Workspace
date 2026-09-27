@@ -4,7 +4,6 @@ import {
   ArrowUp,
   Check,
   Copy,
-  Info,
   FileText,
   FolderInput,
   GripVertical,
@@ -465,7 +464,7 @@ export default function NotesList({ sidebarToggle, onOpenNote }) {
         <div className="mb-2.5 flex items-center gap-1.5">
           {sidebarToggle}
           <h2 className="min-w-0 flex-1 truncate text-title-sm font-semibold text-content">
-            {title} ({visibleNotes.length})
+            {title} <span className="qn-note-count">({visibleNotes.length.toLocaleString()})</span>
           </h2>
           <SortDropdown
             currentSort={activeSort}
@@ -579,11 +578,7 @@ export default function NotesList({ sidebarToggle, onOpenNote }) {
         )}
       </div>
 
-      <div className="qn-safe-bottom flex shrink-0 items-center justify-between gap-2 border-t border-subtle px-3 py-1.5">
-        <span className="flex items-center gap-1.5 text-ui-sm text-content-subtle">
-          <Info className="h-3.5 w-3.5" aria-hidden="true" />
-          {visibleNotes.length} {visibleNotes.length === 1 ? t('notes.note') : t('notes.notes')}
-        </span>
+      <div className="qn-safe-bottom flex shrink-0 items-center justify-end gap-2 border-t border-subtle px-3 py-1.5">
         <div
           role="group"
           aria-label="View mode"

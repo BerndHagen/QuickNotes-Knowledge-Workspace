@@ -386,7 +386,7 @@ export const leaveSharedNote = async (noteId) => {
   if (!data) throw new Error('Shared note not found or already left')
 }
 
-export const updateSharedNote = async (noteId, updates) => {
+export const updateSharedNote = async (noteId, updates, expectedUpdatedAt, mutationId, previousMutationId) => {
   if (!isBackendConfigured()) throw new Error('Backend not configured')
 
   const allowedKeys = new Set(['title', 'content', 'noteType', 'noteData'])
@@ -400,13 +400,22 @@ export const updateSharedNote = async (noteId, updates) => {
 
   if (Object.keys(patch).length === 0) return
 
-  const { data, error } = await backend.rpc('update_shared_note', {
+  const { data, error } = await backend.rpc('update_shared_note_checked', {
     p_note_id: noteId,
     p_patch: patch,
+    p_expected_updated_at: expectedUpdatedAt,
+    p_mutation_id: mutationId,
+    p_previous_mutation_id: previousMutationId || null,
   })
 
   if (error) throw error
   if (!data) throw new Error('Shared note not found or no longer editable')
+  if (!data.saved) {
+    const conflict = new Error('This workspace has a competing cloud change. Choose which version to keep.')
+    conflict.remoteNote = data.note
+    throw conflict
+  }
+  return data.note
 }
 
 /**

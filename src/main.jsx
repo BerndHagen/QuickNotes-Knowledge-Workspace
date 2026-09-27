@@ -6,6 +6,7 @@ import './index.css'
 import './styles/workspaces.css'
 import './styles/document-workbench.css'
 import './spatial.css'
+import './styles/workspace-interactions.css'
 
 import { Toaster } from 'react-hot-toast'
 

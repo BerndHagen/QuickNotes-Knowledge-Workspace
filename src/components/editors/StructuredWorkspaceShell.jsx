@@ -17,6 +17,7 @@ export default function StructuredWorkspaceShell({
   readOnly = false,
   summary,
   commands,
+  contentReadOnly = readOnly,
   children,
 }) {
   return (
@@ -38,7 +39,7 @@ export default function StructuredWorkspaceShell({
         </nav>
       )}
 
-      <div className="qn-structured-content">{children}</div>
+      <fieldset disabled={contentReadOnly} className="qn-structured-content min-w-0 border-0 p-0 m-0">{children}</fieldset>
     </div>
   )
 }

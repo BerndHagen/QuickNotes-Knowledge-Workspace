@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import { useNotesStore } from '../store'
+import { extractContentDescriptorFromNoteData } from './contentModel'
 import {
   backend,
   isBackendConfigured,
@@ -29,13 +30,19 @@ export const useRealtimeCollaboration = (noteId) => {
         }
         lastUpdateRef.current = updateKey
 
-        // Server-authored change: applied without dirtying the note.
+        // Owned notes reconcile through the serialized uploader. A Realtime
+        // echo is an invalidation, never permission to replace a local draft.
+        if (!isShared) {
+          void useNotesStore.getState().syncWithBackend()
+          return
+        }
         applyExternalUpdate(noteId, {
           title: updatedNote.title,
           content: updatedNote.content,
           noteType: updatedNote.note_type || 'standard',
-          noteData: updatedNote.note_data,
+          ...extractContentDescriptorFromNoteData(updatedNote.note_type || 'standard', updatedNote.note_data),
           updatedAt: updatedNote.updated_at,
+          cloudMutationId: updatedNote.client_mutation_id,
         })
       }
     })

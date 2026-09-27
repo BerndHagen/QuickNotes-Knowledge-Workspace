@@ -138,6 +138,11 @@ export const QUICKNOTES_DB_SCHEMA_V10 = {
   spatialSyncState: '&[ownerId+noteId], ownerId, noteId, lastSyncedAt',
 }
 
+export const QUICKNOTES_DB_SCHEMA_V11 = {
+  ...QUICKNOTES_DB_SCHEMA_V10,
+  sharedDrafts: '&[ownerId+noteId], ownerId, noteId',
+}
+
 db.version(1).stores({
   notes: 'id, title, content, folderId, userId, createdAt, updatedAt, syncStatus',
   folders: 'id, name, parentId, userId, createdAt, updatedAt, syncStatus',
@@ -189,6 +194,8 @@ db.version(9).stores(QUICKNOTES_DB_SCHEMA_V9)
 // Spatial conflict markers are orchestration-only. Canonical pages, objects,
 // resources, and ink remain in their existing stores and are not rewritten.
 db.version(10).stores(QUICKNOTES_DB_SCHEMA_V10)
+
+db.version(11).stores(QUICKNOTES_DB_SCHEMA_V11)
 
 let activeWorkspaceOwnerId = null
 
@@ -834,6 +841,7 @@ export const deleteWorkspaceData = async (ownerId) => {
   await db.transaction(
     'rw',
     db.workspaceSnapshots,
+    db.sharedDrafts,
     db.syncQueue,
     db.noteVersions,
     db.notes,
@@ -865,6 +873,7 @@ export const deleteWorkspaceData = async (ownerId) => {
     async () => {
       await Promise.all([
         db.workspaceSnapshots.delete(ownerId),
+        db.sharedDrafts.where('ownerId').equals(ownerId).delete(),
         db.syncQueue.where('ownerId').equals(ownerId).delete(),
         db.noteVersions.where('ownerId').equals(ownerId).delete(),
         db.spatialDocuments.where('ownerId').equals(ownerId).delete(),
@@ -904,6 +913,7 @@ export const deleteWorkspaceData = async (ownerId) => {
 }
 
 export const clearLocalData = async () => {
+  await db.sharedDrafts.clear()
   await db.notes.clear()
   await db.folders.clear()
   await db.tags.clear()

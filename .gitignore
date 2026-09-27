@@ -33,6 +33,8 @@ Thumbs.db
 !supabase/
 !supabase/migrations/
 !supabase/migrations/*.sql
+!supabase/tests/
+!supabase/tests/*.sql
 
 # Test + tooling output
 test-results/

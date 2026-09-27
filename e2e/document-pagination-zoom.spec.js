@@ -43,10 +43,10 @@ test.describe('document page geometry and workspace zoom', () => {
     expect(geometry[1].top - geometry[0].bottom).toBeGreaterThanOrEqual(23)
     expect(geometry[2].top - geometry[1].bottom).toBeGreaterThanOrEqual(23)
     for (const sheet of geometry) {
-      expect(sheet.borderTop).toBe('2px')
-      expect(sheet.borderBottom).toBe('2px')
-      expect(sheet.borderLeft).toBe('2px')
-      expect(sheet.borderRight).toBe('2px')
+      expect(sheet.borderTop).toBe('1px')
+      expect(sheet.borderBottom).toBe('1px')
+      expect(sheet.borderLeft).toBe('1px')
+      expect(sheet.borderRight).toBe('1px')
       expect(new Set([
         sheet.borderTopColor,
         sheet.borderRightColor,
@@ -471,7 +471,7 @@ test.describe('document page geometry and workspace zoom', () => {
     await picker.getByText('Daily priorities', { exact: true }).click()
     await picker.getByRole('button', { name: /^Create tasks$/i }).click()
 
-    const fieldset = page.locator('fieldset[data-workspace-zoom]')
+    const fieldset = page.locator('[data-workspace-zoom]')
     await expect(fieldset).toHaveAttribute('data-workspace-zoom', '1')
     const resetZoom = page.getByRole('button', { name: /Reset zoom\. Current zoom/ })
     await fieldset.hover()
@@ -541,7 +541,7 @@ test.describe('document page geometry and workspace zoom', () => {
       }
     }))
     for (const sheet of darkEdges) {
-      expect(sheet.widths).toEqual(['2px', '2px', '2px', '2px'])
+      expect(sheet.widths).toEqual(['1px', '1px', '1px', '1px'])
       expect(new Set(sheet.colors)).toHaveProperty('size', 1)
       expect(sheet.shadow).not.toBe('none')
     }

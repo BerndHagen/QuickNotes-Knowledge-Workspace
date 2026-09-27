@@ -24,6 +24,7 @@ import { syncSpatialQueue } from '../lib/spatial/cloud'
 import { syncAnnotationQueue } from '../lib/spatial/annotationCloud'
 import { syncCaptureCloud } from '../lib/capture/cloud'
 import { enqueueCollaborationConflict } from './collaborationState'
+import { remoteNoteChanged, stableJson } from '../lib/noteSync'
 
 /**
  * Owns the cloud reconciliation action while the compatibility store remains
@@ -741,6 +742,7 @@ export function createSyncActions({
               contentSchemaVersion: descriptor.contentSchemaVersion,
               createdAt: note.created_at,
               updatedAt: note.updated_at,
+              cloudUpdatedAt: note.updated_at,
               syncStatus: SyncStatus.SYNCED,
             }
           }
@@ -776,7 +778,7 @@ export function createSyncActions({
 
           let syncedCount = 0
           let errorCount = 0
-          for (const note of pendingNotes) {
+          for (let note of pendingNotes) {
             const remoteNote = initialRemoteById.get(note.id)
             if (note.syncStatus === SyncStatus.CONFLICT) {
               const remoteData = remoteNote ? toCamelCase(remoteNote) : null
@@ -819,7 +821,12 @@ export function createSyncActions({
               continue
             }
 
-            if (remoteNote && isRemoteNewer(note.updatedAt, remoteNote.updated_at)) {
+            const payload = toSnakeCase(note)
+            const samePayload = remoteNote && Object.keys(payload)
+              .filter((key) => !['updated_at', 'created_at', 'sync_status', 'client_mutation_id'].includes(key))
+              .every((key) => stableJson(payload[key] ?? null) === stableJson(remoteNote[key] ?? null))
+            const ownCommittedWrite = note.pendingCloudMutationId && remoteNote?.client_mutation_id === note.pendingCloudMutationId
+            if (remoteNote && !samePayload && !ownCommittedWrite && remoteNoteChanged(note, remoteNote)) {
               const remoteData = toCamelCase(remoteNote)
               if (note.order !== undefined && note.order !== null && remoteData.order === null) {
                 remoteData.order = note.order
@@ -846,17 +853,43 @@ export function createSyncActions({
               continue
             }
 
-            const { error } = await backend
-              .from('notes')
-              .upsert(toSnakeCase(note))
-              .select()
+            // Compare-and-swap closes the race between the read above and the
+            // write. Inserts must not turn an unexpected existing row into an
+            // unconditional overwrite either.
+            if (!samePayload) {
+              const previous = note
+              const mutationId = globalThis.crypto.randomUUID()
+              payload.client_mutation_id = mutationId
+              note = { ...note, cloudUpdatedAt: remoteNote?.updated_at ?? note.cloudUpdatedAt, pendingCloudMutationId: mutationId }
+              set((state) => ({ notes: state.notes.map((current) => current === previous ? note
+                : current.id === note.id ? { ...current, cloudUpdatedAt: note.cloudUpdatedAt, pendingCloudMutationId: mutationId } : current) }))
+              // Retain the request identity across a lost response or reload.
+              // Later drafts inherit it until this write is acknowledged.
+              const latest = get().notes.find((current) => current.id === note.id)
+              if (latest) await saveNoteSyncSnapshot(latest)
+            }
+            const { data: written, error } = samePayload
+              ? { data: [remoteNote], error: null }
+              : remoteNote
+                ? await backend.from('notes').update(payload)
+                    .eq('id', note.id).eq('user_id', user.id)
+                    .eq('updated_at', remoteNote.updated_at).select()
+                : await backend.from('notes').insert(payload).select()
+
+            if (!error && !written?.length) {
+              // Keep the draft queued. The next reconciliation reads the
+              // competing revision and presents it for review.
+              errorCount++
+              continue
+            }
 
             if (!error) {
               syncedCount++
               set((state) => ({
                 notes: state.notes.map((current) =>
-                  current === note
-                    ? { ...current, syncStatus: SyncStatus.SYNCED }
+                  current.id === note.id
+                    ? { ...current, cloudUpdatedAt: written[0].updated_at, pendingCloudMutationId: null,
+                        syncStatus: current === note ? SyncStatus.SYNCED : current.syncStatus }
                     : current
                 ),
               }))
@@ -932,6 +965,7 @@ export function createSyncActions({
           }
 
           await get().loadSharedNotes()
+          await get().syncSharedDrafts()
 
           if (errorCount > 0) {
             throw new Error(`${errorCount} note${errorCount === 1 ? '' : 's'} could not be uploaded`)
@@ -943,6 +977,7 @@ export function createSyncActions({
           for (const item of pendingSyncItems) {
             if (
               item.operation !== 'delete' &&
+              ['notes', 'folders', 'tags', 'saved_views', 'note_templates'].includes(item.table) &&
               !(item.table === 'notes' && conflictedNoteIds.has(item.data?.id)) &&
               !conflictedCatalogKeys.has(`${item.table}:${item.data?.id}`)
             ) {

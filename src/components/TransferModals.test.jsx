@@ -24,8 +24,10 @@ describe('safe note export', () => {
     })
 
     for (const content of [standard, focused]) {
-      expect(content).not.toMatch(/<script|onerror/i)
+      const document = new DOMParser().parseFromString(content, 'text/html')
+      expect(document.querySelector('script, [onerror]')).toBeNull()
     }
+    expect(new DOMParser().parseFromString(focused, 'text/html').body.textContent).toContain('<img src=x onerror=alert(1)>')
   })
 
   it('escapes title and tags and sanitizes the final standalone HTML document', () => {

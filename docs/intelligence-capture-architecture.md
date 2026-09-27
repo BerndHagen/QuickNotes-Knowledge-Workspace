@@ -161,7 +161,7 @@ The adapter has its own outbox table name and dependency order. It uploads resou
 
 Capture Realtime events schedule the existing full workspace synchronization entry point. They do not mutate Dexie directly from event payloads. This preserves one validation/merge path and lets the receiving device download Storage bytes before exposing the remote metadata locally.
 
-QuickNotes does not claim conflict-free live ink, transcript, or spatial co-editing. Existing note sharing remains authoritative. Concurrent correction, annotation, and same-owner spatial graph conflicts persist reviewable incoming/local choices; shared spatial graphs remain owner-edited and collaborator-read-only.
+QuickNotes does not claim conflict-free live ink, transcript, or spatial co-editing. Existing note sharing remains authoritative. Concurrent correction, annotation, and spatial graph conflicts persist reviewable incoming/local choices. Accepted edit recipients can now save Paper, Canvas and Idea Board graphs through the atomic checked spatial RPC; view recipients retain read-only navigation. Annotation overlays remain owner-edited.
 
 ## Privacy and data flow
 

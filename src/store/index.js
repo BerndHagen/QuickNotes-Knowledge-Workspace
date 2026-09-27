@@ -55,9 +55,12 @@ import {
 import toast from 'react-hot-toast'
 import { clearCollaborationConflict, enqueueCollaborationConflict } from './collaborationState'
 import { createSyncActions } from './syncActions'
+import { cloudBaseline, compareCloudRevision, sameCloudRevision, sameNoteContent, stableJson } from '../lib/noteSync'
+import { persistSharedDraft } from '../lib/collaboration/drafts'
 import { useUIStore } from './uiStores'
 const WELCOME_TITLE = 'Welcome to QuickNotes'
 const MAX_KNOWLEDGE_HISTORY = 100
+const sharedWriteChains = new Map()
 
 const normalizeKnowledgeTarget = (target) => {
   if (typeof target === 'string') target = { noteId: target }
@@ -134,6 +137,8 @@ const normalizeSharedNoteRecord = (note, permission = 'view') => {
     contentSchemaVersion: descriptor.contentSchemaVersion,
     createdAt: note.created_at,
     updatedAt: note.updated_at,
+    cloudUpdatedAt: note.updated_at,
+    cloudMutationId: note.client_mutation_id,
     isShared: true,
     sharePermission: permission,
   }
@@ -222,10 +227,10 @@ const recordsHaveSameContent = (left, right) => {
   if (!left || !right) return left === right
   const normalize = (record) => Object.fromEntries(
     Object.entries(record)
-      .filter(([key]) => key !== 'syncStatus')
+      .filter(([key]) => !['syncStatus', 'updatedAt', 'cloudUpdatedAt', 'pendingCloudMutationId', 'cloudMutationId'].includes(key))
       .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey))
   )
-  return JSON.stringify(normalize(left)) === JSON.stringify(normalize(right))
+  return stableJson(normalize(left)) === stableJson(normalize(right))
 }
 
 const workspaceWrites = new Map()
@@ -438,6 +443,7 @@ const activateWorkspace = async (set, get, user, ownerId, { adoptUnowned = false
       cacheOwnerId: ownerId,
       hydratedWorkspaceOwnerId: ownerId,
       sharedNotes: [],
+      sharedDraftRevisions: {},
       pendingShares: [],
       knowledgeNavigation: {
         current: workspace.selectedNoteId ? { noteId: workspace.selectedNoteId, anchorId: null, objectId: null } : null,
@@ -907,12 +913,15 @@ export const useNotesStore = create(
        * queue work, but a reload cannot discard the most recent keystrokes.
        */
       updateNoteDraft: (id, updates) => {
+        const share = get().sharedNotes.find((candidate) => candidate.notes?.id === id)
+        if (share && share.permission !== 'edit') return
         const updatedAt = new Date().toISOString()
         set((state) => ({
           notes: state.notes.map((note) =>
             note.id === id
               ? {
                   ...note,
+                  cloudUpdatedAt: cloudBaseline(note),
                   ...updates,
                   updatedAt,
                   syncStatus: SyncStatus.PENDING,
@@ -931,6 +940,9 @@ export const useNotesStore = create(
               }
             : state.sharedDraftRevisions,
         }))
+        const shared = get().sharedNotes.find((share) => share.notes?.id === id)
+        if (shared) void persistSharedDraft(get().cacheOwnerId, shared.notes, get().sharedDraftRevisions[id]?.revision || 0, true)
+          .catch((error) => reportPersistenceFailure(error, 'indexeddb'))
       },
 
       markSpatialNotePersisted: (id, updatedAt) => {
@@ -956,22 +968,60 @@ export const useNotesStore = create(
             throw new Error('You do not have permission to edit this shared note')
           }
           
+          const ownerId = get().cacheOwnerId
           const draftRevision = get().sharedDraftRevisions[id]?.revision || 0
-          const { updateSharedNote } = await import('../lib/backend')
-          await updateSharedNote(id, normalizedUpdates)
-          
-          set((state) => ({
-            sharedNotes: state.sharedNotes.map((share) =>
-              share.notes?.id === id
-                ? { ...share, notes: { ...share.notes, ...normalizedUpdates, updatedAt: new Date().toISOString() } }
-                : share
-            ),
-            sharedDraftRevisions: state.sharedDraftRevisions[id]?.revision === draftRevision
-              ? { ...state.sharedDraftRevisions, [id]: { revision: draftRevision, dirty: false } }
-              : state.sharedDraftRevisions,
-          }))
-          
-          return
+          const previous = sharedWriteChains.get(id) || Promise.resolve()
+          const write = previous.catch(() => undefined).then(async () => {
+            if (get().cacheOwnerId !== ownerId) throw new Error('The active account changed.')
+            const current = get().sharedNotes.find((share) => share.notes?.id === id)
+            if (current?.permission !== 'edit') throw new Error('This workspace is no longer editable.')
+            if (get().collaborationConflicts.some((conflict) => conflict.noteId === id)) throw new Error('Resolve the competing cloud change before saving.')
+            const { updateSharedNote } = await import('../lib/backend')
+            try {
+              // Preserve the unacknowledged receipt across repeated network
+              // failures; a retry may also contain a newer local draft.
+              const mutationId = current.notes.pendingCloudMutationId || globalThis.crypto.randomUUID()
+              const previousMutationId = current.notes.pendingCloudMutationId
+              set((state) => ({
+                sharedNotes: state.sharedNotes.map((share) => share.notes?.id === id
+                  ? { ...share, notes: { ...share.notes,
+                      ...((state.sharedDraftRevisions[id]?.revision || 0) === draftRevision ? normalizedUpdates : {}),
+                      pendingCloudMutationId: mutationId } } : share),
+                sharedDraftRevisions: { ...state.sharedDraftRevisions, [id]: { revision: state.sharedDraftRevisions[id]?.revision || 0, dirty: true } },
+              }))
+              await persistSharedDraft(ownerId, get().sharedNotes.find((share) => share.notes?.id === id).notes, get().sharedDraftRevisions[id]?.revision || 0, true)
+              const remote = await updateSharedNote(id, normalizedUpdates, current.notes.cloudUpdatedAt || current.notes.updatedAt, mutationId, previousMutationId)
+              if (get().cacheOwnerId !== ownerId) return
+              set((state) => {
+                const unchanged = (state.sharedDraftRevisions[id]?.revision || 0) === draftRevision
+                return {
+                  sharedNotes: state.sharedNotes.map((share) => share.notes?.id === id
+                    ? { ...share, notes: { ...share.notes, ...(unchanged ? normalizedUpdates : {}), cloudUpdatedAt: remote.updated_at, pendingCloudMutationId: null, updatedAt: remote.updated_at } }
+                    : share),
+                  sharedDraftRevisions: unchanged
+                    ? { ...state.sharedDraftRevisions, [id]: { revision: draftRevision, dirty: false } }
+                    : state.sharedDraftRevisions,
+                }
+              })
+              const draft = get().sharedNotes.find((share) => share.notes?.id === id)?.notes
+              await persistSharedDraft(ownerId, draft, get().sharedDraftRevisions[id]?.revision || 0, Boolean(get().sharedDraftRevisions[id]?.dirty))
+            } catch (error) {
+              if (error.remoteNote && get().cacheOwnerId === ownerId) {
+                set((state) => enqueueCollaborationConflict(state, { noteId: id, remote: normalizeSharedNoteRecord(error.remoteNote, current.permission), receivedAt: new Date().toISOString() }))
+              }
+              throw error
+            }
+          })
+          sharedWriteChains.set(id, write)
+          void write.finally(() => {
+            if (sharedWriteChains.get(id) === write) {
+              sharedWriteChains.delete(id)
+              // Re-read after all queued writes, including events delivered
+              // before their HTTP response and changes by other editors.
+              if (get().cacheOwnerId === ownerId) void get().loadSharedNotes()
+            }
+          }).catch(() => undefined)
+          return write
         }
         
         const updatedNote = {
@@ -982,7 +1032,7 @@ export const useNotesStore = create(
 
         set((state) => ({
           notes: state.notes.map((note) =>
-            note.id === id ? { ...note, ...updatedNote } : note
+            note.id === id ? { ...note, cloudUpdatedAt: cloudBaseline(note), ...updatedNote } : note
           ),
         }))
 
@@ -1677,6 +1727,7 @@ export const useNotesStore = create(
             cacheOwnerId: null,
             hydratedWorkspaceOwnerId: null,
             sharedNotes: [],
+            sharedDraftRevisions: {},
             pendingShares: [],
             isSyncing: false,
           })
@@ -1700,6 +1751,7 @@ export const useNotesStore = create(
               cacheOwnerId: nextOwnerId,
               hydratedWorkspaceOwnerId: nextOwnerId,
               sharedNotes: [],
+              sharedDraftRevisions: {},
               pendingShares: [],
               isSyncing: false,
             })
@@ -1733,6 +1785,7 @@ export const useNotesStore = create(
             selectedTagFilter: null,
             searchQuery: '',
             sharedNotes: [],
+            sharedDraftRevisions: {},
             pendingShares: [],
             isSyncing: false,
             cacheOwnerId: 'local',
@@ -1744,7 +1797,7 @@ export const useNotesStore = create(
           const { notes, folders, tags } = get()
           return [...notes, ...folders, ...tags].some(
             (record) => record.syncStatus === SyncStatus.PENDING
-          )
+          ) || Object.values(get().sharedDraftRevisions).some((draft) => draft.dirty)
         }
 
         const pendingBeforeLogout = await getPendingSyncItems()
@@ -1854,11 +1907,9 @@ export const useNotesStore = create(
 
           if (local && durable && recordsHaveSameContent(local, durable)) {
             externalNoteBaselines.set(noteId, structuredClone(durable))
-            if (local.syncStatus !== durable.syncStatus) {
-              set((current) => ({
-                notes: current.notes.map((note) => note.id === noteId ? durable : note),
-              }))
-            }
+            set((current) => ({
+              notes: current.notes.map((note) => note.id === noteId ? durable : note),
+            }))
             return true
           }
 
@@ -1972,15 +2023,25 @@ export const useNotesStore = create(
       },
 
       applyExternalUpdate: (id, patch) => {
+        if (sharedWriteChains.has(id)) return
+        if (get().notes.some((note) => note.id === id && note.syncStatus === SyncStatus.PENDING)) {
+          void get().syncWithBackend()
+          return
+        }
         let applied = false
         set((state) => {
           const shared = state.sharedNotes.find((share) => share.notes?.id === id)
           const local = shared?.notes
           const dirty = Boolean(state.sharedDraftRevisions[id]?.dirty)
-          const comparableKeys = ['title', 'content', 'noteType', 'noteData'].filter((key) => Object.hasOwn(patch, key))
-          const matchesLocal = local && comparableKeys.every(
-            (key) => JSON.stringify(local[key] ?? null) === JSON.stringify(patch[key] ?? null)
-          )
+          const baseline = local?.cloudUpdatedAt || local?.updatedAt
+          if (shared && dirty && local.pendingCloudMutationId && local.pendingCloudMutationId === patch.cloudMutationId) {
+            applied = true
+            return { sharedNotes: state.sharedNotes.map((share) => share.notes?.id === id
+              ? { ...share, notes: { ...share.notes, cloudUpdatedAt: patch.updatedAt, pendingCloudMutationId: null } } : share) }
+          }
+          if (shared && baseline && patch.updatedAt && compareCloudRevision(patch.updatedAt, baseline) < 0) return state
+          const matchesLocal = local && sameNoteContent(local, { ...local, ...patch })
+          if (shared && baseline && patch.updatedAt && sameCloudRevision(patch.updatedAt, baseline)) return state
           if (shared && dirty && !matchesLocal) {
             return enqueueCollaborationConflict(state, {
                 noteId: id,
@@ -1994,7 +2055,7 @@ export const useNotesStore = create(
               note.id === id ? { ...note, ...patch, syncStatus: SyncStatus.SYNCED } : note
             ),
             sharedNotes: state.sharedNotes.map((share) =>
-              share.notes?.id === id ? { ...share, notes: { ...share.notes, ...patch } } : share
+              share.notes?.id === id ? { ...share, notes: { ...share.notes, ...patch, cloudUpdatedAt: patch.updatedAt } } : share
             ),
             sharedDraftRevisions: shared
               ? { ...state.sharedDraftRevisions, [id]: { revision: state.sharedDraftRevisions[id]?.revision || 0, dirty: false } }
@@ -2007,6 +2068,9 @@ export const useNotesStore = create(
         if (applied) {
           const note = get().notes.find((candidate) => candidate.id === id)
           if (note) void db.notes.put({ ...note }).then(() => notifyCanonicalContentPersisted(id))
+          const shared = get().sharedNotes.find((share) => share.notes?.id === id)
+          if (shared) void persistSharedDraft(get().cacheOwnerId, shared.notes, get().sharedDraftRevisions[id]?.revision || 0, Boolean(get().sharedDraftRevisions[id]?.dirty))
+            .catch((error) => reportPersistenceFailure(error, 'indexeddb'))
         }
       },
 
@@ -2101,9 +2165,8 @@ export const useNotesStore = create(
             notifyCanonicalContentPersisted(current.id)
             return true
           }
-          const remoteTime = conflict.remote ? new Date(conflict.remote.updatedAt).getTime() : 0
-          const chosenAt = new Date(Math.max(Date.now(), Number.isFinite(remoteTime) ? remoteTime + 3000 : 0)).toISOString()
-          const chosen = { ...current, updatedAt: chosenAt, syncStatus: SyncStatus.PENDING }
+          const chosenAt = new Date().toISOString()
+          const chosen = { ...current, cloudUpdatedAt: conflict.remote?.cloudUpdatedAt || conflict.remote?.updatedAt || null, updatedAt: chosenAt, syncStatus: SyncStatus.PENDING }
           set((state) => ({
             notes: state.notes.map((note) => note.id === current.id ? chosen : note),
             ...clearCollaborationConflict(state, current.id),
@@ -2112,9 +2175,11 @@ export const useNotesStore = create(
           return get().syncWithBackend({ notify: true })
         }
         if (choice === 'incoming') {
+          const local = get().sharedNotes.find((share) => share.notes?.id === conflict.noteId)?.notes
+          if (local) await saveNoteVersion(local.id, local.content, local.title, local.noteData, local.noteType)
           set((state) => ({
             sharedNotes: state.sharedNotes.map((share) => share.notes?.id === conflict.noteId
-              ? { ...share, notes: { ...share.notes, ...conflict.remote } }
+              ? { ...share, notes: { ...share.notes, ...conflict.remote, cloudUpdatedAt: conflict.remote.updatedAt } }
               : share),
             sharedDraftRevisions: {
               ...state.sharedDraftRevisions,
@@ -2123,11 +2188,18 @@ export const useNotesStore = create(
             ...clearCollaborationConflict(state, conflict.noteId),
             externalUpdate: { noteId: conflict.noteId, token: state.externalUpdate.token + 1 },
           }))
+          const accepted = get().sharedNotes.find((share) => share.notes?.id === conflict.noteId)?.notes
+          await persistSharedDraft(get().cacheOwnerId, accepted, get().sharedDraftRevisions[conflict.noteId]?.revision || 0, false)
           return true
         }
         if (choice !== 'local') throw new Error('Choose either the local or incoming shared-note version.')
         const note = get().sharedNotes.find((share) => share.notes?.id === conflict.noteId)?.notes
         if (!note) throw new Error('This shared note is no longer accessible.')
+        set((state) => ({
+          sharedNotes: state.sharedNotes.map((share) => share.notes?.id === note.id
+            ? { ...share, notes: { ...share.notes, cloudUpdatedAt: conflict.remote.updatedAt } } : share),
+          ...clearCollaborationConflict(state, note.id),
+        }))
         await get().updateNote(conflict.noteId, {
           title: note.title,
           content: note.content,
@@ -2220,6 +2292,13 @@ export const useNotesStore = create(
 
       shareNote: async (noteId, email, permission = 'edit') => {
         try {
+          if (!await get().syncWithBackend()) throw new Error('Sync this workspace before inviting someone.')
+          const note = get().notes.find((candidate) => candidate.id === noteId)
+          if (!note || note.syncStatus !== SyncStatus.SYNCED) throw new Error('Resolve the workspace sync issue before sharing it.')
+          const pending = await getPendingSyncItems()
+          if (pending.some((item) => item.data?.noteId === noteId || (item.table === 'spatial_documents' && item.data?.id === noteId))) {
+            throw new Error('Wait for the workspace content to finish syncing before sharing it.')
+          }
           const { createShareLink } = await import('../lib/backend')
           const share = await createShareLink(noteId, email, permission)
 
@@ -2336,6 +2415,9 @@ export const useNotesStore = create(
             getSharedNotes(user.id),
             getPendingShares(user.id)
           ])
+          if (get().user?.id !== user.id) return
+          const drafts = await db.sharedDrafts.where('ownerId').equals(user.id).toArray()
+          if (get().user?.id !== user.id) return
           
           const normalizedShared = (shared || []).map(share => ({
             ...share,
@@ -2357,15 +2439,35 @@ export const useNotesStore = create(
             `${share.note_id}:${share.owner_id || share.notes?.userId || share.notes?.user_id || ''}`
           ))
           await purgeSharedNoteCaches(revokedShares, user.id)
+          if (get().user?.id !== user.id) return
           const revokedNoteIds = new Set(revokedShares.map((share) => share.note_id))
+          for (const draft of drafts) {
+            const allowed = normalizedShared.find((share) => share.notes?.id === draft.noteId)
+            if (!allowed) { await db.sharedDrafts.delete([user.id, draft.noteId]); continue }
+            if (get().sharedNotes.some((share) => share.notes?.id === draft.noteId)) continue
+            set((state) => ({
+              sharedNotes: [...state.sharedNotes, { ...allowed, notes: { ...draft.note, sharePermission: allowed.permission } }],
+              sharedDraftRevisions: { ...state.sharedDraftRevisions, [draft.noteId]: { revision: draft.revision || 0, dirty: true } },
+            }))
+          }
           
+          for (const share of normalizedShared) {
+            if (!share.notes || sharedWriteChains.has(share.notes.id)) continue
+            get().applyExternalUpdate(share.notes.id, share.notes)
+          }
           set((state) => {
             const collaborationConflicts = (state.collaborationConflicts || []).filter(
               (conflict) => !revokedNoteIds.has(conflict.noteId)
             )
             return {
-              sharedNotes: normalizedShared,
+              sharedNotes: normalizedShared.map((share) => {
+                const local = state.sharedNotes.find((current) => current.notes?.id === share.notes?.id)
+                return local
+                  ? { ...share, notes: { ...local.notes, sharePermission: share.permission } }
+                  : share
+              }),
               pendingShares: normalizedPending,
+              sharedDraftRevisions: Object.fromEntries(Object.entries(state.sharedDraftRevisions).filter(([id]) => !revokedNoteIds.has(id))),
               selectedNoteId: revokedNoteIds.has(state.selectedNoteId) ? null : state.selectedNoteId,
               collaborationConflicts,
               collaborationConflict: collaborationConflicts[0] || null,
@@ -2373,6 +2475,16 @@ export const useNotesStore = create(
           })
         } catch (error) {
           toast.error(`Could not load shared notes: ${error.message || 'Unknown error'}`)
+        }
+      },
+
+      syncSharedDrafts: async () => {
+        for (const share of get().sharedNotes) {
+          const id = share.notes?.id
+          if (!id || share.permission !== 'edit' || !get().sharedDraftRevisions[id]?.dirty || sharedWriteChains.has(id)
+            || get().collaborationConflicts.some((conflict) => conflict.noteId === id)) continue
+          const note = share.notes
+          await get().updateNote(id, { title: note.title, content: note.content, noteType: note.noteType, noteData: note.noteData })
         }
       },
     }),

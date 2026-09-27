@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test'
+import { collectErrors, expectNoHorizontalOverflow, signIn } from './helpers'
+
+test('uses consistent plus controls, previews and clipboard actions in both themes', async ({ page, context }, testInfo) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const errors = collectErrors(page)
+  await signIn(page)
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  const picker = page.getByRole('dialog', { name: /new workspace/i })
+  await picker.locator('section[aria-label="Workspace types"]').getByRole('button', { name: /^Project Board/i }).click()
+  await picker.getByText('Product launch', { exact: true }).click()
+  await picker.getByLabel('Note title').fill('Clipboard and preview project')
+  await picker.getByRole('button', { name: /^Create / }).click()
+  const project = page.locator('.qn-type-project')
+  await project.getByRole('tab', { name: /^Board/i }).click()
+  const task = project.locator('.qn-project-task-card').first()
+  const title = await task.locator('h3').innerText()
+  const description = 'Fix the <button> layout.\nKeep the task description intact.'
+  await task.getByRole('button', { name: `Actions for ${title}` }).click()
+  await page.getByRole('menuitem', { name: /^Edit/i }).click()
+  const details = page.getByRole('dialog')
+  await details.getByLabel('Description', { exact: true }).fill(description)
+  await details.getByRole('button', { name: /^Save/i }).click()
+  await task.getByRole('button', { name: `Actions for ${title}` }).click()
+  await page.getByRole('menuitem', { name: 'Copy title and description' }).click()
+  const readClipboard = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
+  await expect.poll(readClipboard).toBe(`${title}\n\n${description}`)
+  await page.getByRole('button', { name: 'Copy content', exact: true }).click()
+  await expect.poll(readClipboard).toContain(description)
+  await expect(page.locator('.qn-note-count').locator('..')).toHaveText(/All notes \(\d+\)/i)
+  const countStyle = await page.locator('.qn-note-count').evaluate((element) => {
+    const child = getComputedStyle(element)
+    const parent = getComputedStyle(element.parentElement)
+    return ['fontFamily', 'fontSize', 'fontWeight', 'color'].every((property) => child[property] === parent[property])
+  })
+  expect(countStyle).toBe(true)
+
+  for (const dark of [false, true]) {
+    await page.evaluate((value) => document.documentElement.classList.toggle('dark', value), dark)
+    const add = project.getByRole('button', { name: 'Add task to Backlog' })
+    await add.hover()
+    const styles = await page.locator('button:has(> svg.lucide-plus):visible').evaluateAll((buttons) => buttons.map((button) => {
+      const style = getComputedStyle(button)
+      const reference = document.createElement('span')
+      reference.style.border = '1px solid var(--qn-border-subtle)'
+      reference.style.color = 'var(--qn-text)'
+      button.parentElement.append(reference)
+      const expected = getComputedStyle(reference)
+      const result = {
+        borders: ['Top', 'Right', 'Bottom', 'Left'].map((side) => style[`border${side}Width`]),
+        colorMatches: style.color === expected.color,
+        borderMatches: style.borderTopColor === expected.borderTopColor,
+        shadow: style.boxShadow,
+      }
+      reference.remove()
+      return result
+    }))
+    expect(styles.length).toBeGreaterThan(3)
+    for (const style of styles) expect(style).toEqual({ borders: ['1px', '1px', '1px', '1px'], colorMatches: true, borderMatches: true, shadow: 'none' })
+    await project.getByRole('tab', { name: /^Board/i }).focus()
+    await expect(project).toHaveCSS('outline-width', '1px')
+    await page.locator('.note-card', { hasText: 'Clipboard and preview project' }).hover()
+    const preview = page.getByRole('tooltip')
+    await expect(preview).toContainText('3 tasks')
+    await expect(preview).not.toContainText('No content')
+    await expect(preview.locator('.lucide-eye')).toHaveCount(0)
+    await expectNoHorizontalOverflow(page)
+    await page.screenshot({ path: testInfo.outputPath(dark ? 'project-dark.png' : 'project-light.png') })
+    await page.keyboard.press('Escape')
+  }
+  expect(errors).toEqual([])
+})

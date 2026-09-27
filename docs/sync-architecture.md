@@ -32,7 +32,22 @@ plus a storage-event fallback reconciles committed cross-tab note changes.
 ## Server authority
 
 Supabase Auth and RLS decide remote visibility/mutation rights. The client is
-not an authorization boundary. Shared Document edits follow note permission;
-capture reads/corrections follow the source note permission; shared spatial and
-annotation writes are owner-only. Realtime is an invalidation/refresh signal,
-not proof that a local write committed.
+not an authorization boundary. Shared document and structured workspace edits
+use `update_shared_note_checked`, with the last accepted server timestamp as a
+compare-and-set precondition. Shared Paper, Canvas and Idea Board graph edits
+use `apply_spatial_changes_checked`: permission and revision checks, graph
+changes and the commit marker are one transaction. Direct spatial table writes
+and annotation writes remain owner-only. Capture reads/corrections follow the
+source note permission. Realtime is an invalidation/refresh signal, not proof
+that a local write committed.
+
+Owned notes also use compare-and-set updates against the accepted server
+timestamp. Local clocks never establish whether a competing cloud write
+occurred. Mutation receipts distinguish committed retries from other editors'
+changes. Shared drafts are durable in account-scoped IndexedDB rows and writes
+are serialized per note; newer drafts survive older responses. Each adapter
+acknowledges only its own outbox rows.
+
+The note timestamp trigger uses the clock after acquiring the row lock, with a
+one-microsecond minimum increase over the previous revision. Transaction start
+times cannot move a revision backward, including during queued concurrent saves.

@@ -18,6 +18,7 @@ export function useSyncStatus() {
   const isLocalWorkspace = useNotesStore((s) => !!s.user?.isLocal)
   const pendingCount = useNotesStore(
     (s) => s.notes.filter((n) => n.syncStatus === 'pending').length
+      + Object.values(s.sharedDraftRevisions || {}).filter((draft) => draft.dirty).length
   )
 
   if (persistenceError?.source === 'indexeddb') {
@@ -129,7 +130,8 @@ export function SaveStatus({ note, className = '' }) {
   const isLocalWorkspace = useNotesStore((state) => Boolean(state.user?.isLocal))
   const sync = useSyncStatus()
   const persistenceError = useNotesStore((state) => state.persistenceError)
-  const pending = note?.syncStatus === 'pending'
+  const sharedPending = useNotesStore((state) => Boolean(state.sharedDraftRevisions?.[note?.id]?.dirty))
+  const pending = note?.syncStatus === 'pending' || sharedPending
 
   if (!note) return null
 

@@ -30,6 +30,9 @@ export async function purgeSharedNoteCache(noteId, sourceOwnerId, viewerOwnerId 
     db.searchDocuments,
     db.knowledgeLinks,
     db.semanticEmbeddings,
+    db.spatialSyncState,
+    db.syncQueue,
+    db.sharedDrafts,
     async () => {
       const document = await db.spatialDocuments.get(noteId)
       if (document?.ownerId === sourceOwnerId) await db.spatialDocuments.delete(noteId)
@@ -45,6 +48,11 @@ export async function purgeSharedNoteCache(noteId, sourceOwnerId, viewerOwnerId 
         viewerOwnerId ? db.searchDocuments.delete([viewerOwnerId, noteId]) : undefined,
         viewerOwnerId ? db.knowledgeLinks.where('[ownerId+sourceNoteId]').equals([viewerOwnerId, noteId]).delete() : undefined,
         viewerOwnerId ? db.semanticEmbeddings.where('[ownerId+noteId]').equals([viewerOwnerId, noteId]).delete() : undefined,
+        viewerOwnerId ? db.spatialSyncState.delete([viewerOwnerId, noteId]) : undefined,
+        viewerOwnerId ? db.sharedDrafts.delete([viewerOwnerId, noteId]) : undefined,
+        viewerOwnerId ? db.syncQueue.where('ownerId').equals(viewerOwnerId).filter((item) =>
+          item.data?.noteId === noteId || (item.table === 'spatial_documents' && item.data?.id === noteId)
+        ).delete() : undefined,
       ])
     }
   )

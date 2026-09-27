@@ -10,6 +10,7 @@ import {
   QUICKNOTES_DB_SCHEMA_V8,
   QUICKNOTES_DB_SCHEMA_V9,
   QUICKNOTES_DB_SCHEMA_V10,
+  QUICKNOTES_DB_SCHEMA_V11,
 } from '../db'
 
 const databases = []
@@ -41,6 +42,7 @@ const registerCurrentSchema = (database) => {
   database.version(8).stores(QUICKNOTES_DB_SCHEMA_V8)
   database.version(9).stores(QUICKNOTES_DB_SCHEMA_V9)
   database.version(10).stores(QUICKNOTES_DB_SCHEMA_V10)
+  database.version(11).stores(QUICKNOTES_DB_SCHEMA_V11)
 }
 
 afterEach(async () => {
@@ -84,7 +86,7 @@ describe('knowledge storage migration', () => {
     registerCurrentSchema(upgraded)
     await upgraded.open()
 
-    expect(upgraded.verno).toBe(10)
+    expect(upgraded.verno).toBe(11)
     expect(await upgraded.notes.get(note.id)).toEqual(note)
     expect(await upgraded.folders.get(folder.id)).toEqual(folder)
     expect(await upgraded.tags.get(tag.id)).toEqual(tag)
@@ -96,6 +98,7 @@ describe('knowledge storage migration', () => {
     ])
     expect(upgraded.tables.map((table) => table.name)).toEqual(expect.arrayContaining([
       'workspaceSnapshots',
+      'sharedDrafts',
       'spatialDocuments',
       'searchDocuments',
       'recognizedContent',
@@ -131,7 +134,7 @@ describe('knowledge storage migration', () => {
     databases.push(retried)
     registerCurrentSchema(retried)
     await retried.open()
-    expect(retried.verno).toBe(10)
+    expect(retried.verno).toBe(11)
     expect(await retried.notes.get(note.id)).toEqual(note)
   })
 

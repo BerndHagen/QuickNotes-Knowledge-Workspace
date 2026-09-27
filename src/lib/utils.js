@@ -1,3 +1,5 @@
+import { workspacePreview } from './workspacePreview'
+
 export const generateId = () => globalThis.crypto.randomUUID()
 
 const timeTranslations = {
@@ -263,79 +265,9 @@ export const htmlToPlainText = (html) => {
  * Returns null if no special preview is available (fallback to content-based preview).
  */
 export const getNoteTypePreview = (note, maxLength = 100) => {
-  if (note.noteType === 'paper') return 'Paper workspace'
-  if (note.noteType === 'canvas') return 'Spatial canvas'
-  const data = note.noteData
-  if (!data || !note.noteType || note.noteType === 'standard') return null
-
-  switch (note.noteType) {
-    case 'todo': {
-      const tasks = data.tasks || []
-      if (tasks.length === 0) return 'Empty task list'
-      const done = tasks.filter(t => t.completed).length
-      const firstItems = tasks.slice(0, 3).map(t => `${t.completed ? '\u2713' : '\u25CB'} ${t.text}`).join('  ')
-      return truncateText(`${done}/${tasks.length} done \u2022 ${firstItems}`, maxLength)
-    }
-    case 'shopping': {
-      const items = data.items || []
-      if (items.length === 0) return 'Empty shopping list'
-      const checked = items.filter(i => i.checked).length
-      const total = items.reduce((s, i) => s + (i.price || 0) * (i.quantity || 1), 0)
-      const firstItems = items.slice(0, 3).map(i => i.name).join(', ')
-      const priceStr = total > 0 ? ` \u2022 $${total.toFixed(2)}` : ''
-      return truncateText(`${checked}/${items.length} checked${priceStr} \u2022 ${firstItems}`, maxLength)
-    }
-    case 'project': {
-      const columns = data.columns || []
-      const totalTasks = columns.reduce((s, c) => s + (c.tasks?.length || 0), 0)
-      if (totalTasks === 0) return 'Empty project board'
-      const doneTasks = (columns.find(c => c.id === 'done')?.tasks?.length) || 0
-      const pct = Math.round((doneTasks / totalTasks) * 100)
-      const columnSummary = columns.filter(c => c.tasks?.length > 0).map(c => `${c.name}: ${c.tasks.length}`).join(', ')
-      return truncateText(`${pct}% complete (${doneTasks}/${totalTasks}) \u2022 ${columnSummary}`, maxLength)
-    }
-    case 'meeting': {
-      const parts = []
-      if (data.date) parts.push(data.date)
-      if (data.startTime) parts.push(data.startTime)
-      const attendees = data.attendees || []
-      if (attendees.length > 0) parts.push(`${attendees.length} attendees`)
-      const agenda = data.agenda || []
-      if (agenda.length > 0) parts.push(`${agenda.length} agenda items`)
-      const actions = data.actionItems || []
-      if (actions.length > 0) parts.push(`${actions.length} actions`)
-      return parts.length > 0 ? truncateText(parts.join(' \u2022 '), maxLength) : 'Empty meeting notes'
-    }
-    case 'journal': {
-      const moodEmojis = { 1: '\uD83D\uDE22', 2: '\uD83D\uDE14', 3: '\uD83D\uDE10', 4: '\uD83D\uDE42', 5: '\uD83D\uDE04' }
-      const parts = []
-      if (data.mood) parts.push(moodEmojis[data.mood] || `Mood: ${data.mood}`)
-      const gratitude = (data.gratitude || []).filter(g => g && g.trim())
-      if (gratitude.length > 0) parts.push(`${gratitude.length} gratitudes`)
-      const highlights = data.highlights || []
-      if (highlights.length > 0) parts.push(`${highlights.length} highlights`)
-      if (data.freeWrite) parts.push(truncateText(data.freeWrite, 60))
-      return parts.length > 0 ? truncateText(parts.join(' \u2022 '), maxLength) : 'Empty journal entry'
-    }
-    case 'brainstorm': {
-      const ideas = data.ideas || []
-      if (ideas.length === 0) return 'No ideas yet'
-      const firstIdeas = ideas.slice(0, 3).map(i => i.text || i).join(', ')
-      return truncateText(`${ideas.length} ideas \u2022 ${firstIdeas}`, maxLength)
-    }
-    case 'weekly': {
-      const days = data.days || {}
-      const totalTasks = Object.values(days).reduce((s, d) => s + (d.tasks?.length || 0), 0)
-      const doneTasks = Object.values(days).reduce((s, d) => s + (d.tasks?.filter(t => t.completed)?.length || 0), 0)
-      const goals = data.weeklyGoals || []
-      const parts = []
-      if (totalTasks > 0) parts.push(`${doneTasks}/${totalTasks} tasks`)
-      if (goals.length > 0) parts.push(`${goals.length} goals`)
-      return parts.length > 0 ? truncateText(parts.join(' \u2022 '), maxLength) : 'Empty weekly plan'
-    }
-    default:
-      return null
-  }
+  if (!note.noteType || note.noteType === 'standard') return null
+  const preview = workspacePreview(note)
+  return truncateText(`${preview.summary} · ${preview.detail}`, maxLength)
 }
 
 export const generateTagColor = () => {

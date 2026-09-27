@@ -24,3 +24,20 @@ QuickNotes currently supports ten canonical workspace types. Document, Paper, an
 - Destructive and secondary actions remain contextual but keyboard and touch reachable.
 - At phone widths, navigation and metadata must never permanently squeeze the primary activity. Horizontal scrolling is limited to deliberate tabs, boards, and compact command strips.
 - Existing `noteData`, stable IDs, task-source locators, resource IDs, reminder links, search projection, sync and backup contracts remain unchanged by the UI pass.
+
+## Workspace interactions and collaboration
+
+- Focused content surfaces share a soft one-pixel green border. Plus controls
+  share the neutral raised surface, subtle one-pixel border and shadow-free
+  hover treatment in both themes.
+- The notes-list heading contains its count with matching typography. Hover
+  previews summarize canonical tasks, progress, milestones, agenda, journal,
+  shopping, weekly and spatial content instead of relying on rich-text HTML.
+- Project task menus copy the title and description together. Copy content in
+  workspace actions (or More actions on mobile) copies readable structured
+  content, including project briefs and task descriptions, and spatial text.
+  Drawings and images remain available through Export.
+- Every workspace uses the existing view/edit sharing model. Structured
+  viewers can switch sections; spatial viewers can inspect and navigate.
+  Checked note and atomic spatial saves preserve newer local drafts and pause
+  only for a competing cloud revision. See [Sync behavior](sync-behavior.md).

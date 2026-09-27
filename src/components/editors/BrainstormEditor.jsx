@@ -57,8 +57,9 @@ export default function BrainstormEditor({ data, onChange, note, noteTitle, onTi
   useEffect(() => {
     if (isInitialMount.current) { isInitialMount.current = false; return }
     if (skipChangeRef.current) { skipChangeRef.current = false; return }
+    if (readOnly) return
     onChangeRef.current?.(brainstormData)
-  }, [brainstormData, onChangeRef, skipChangeRef])
+  }, [brainstormData, onChangeRef, skipChangeRef, readOnly])
 
   const update = (field, value) => {
     setBrainstormData((current) => ({
@@ -157,6 +158,7 @@ export default function BrainstormEditor({ data, onChange, note, noteTitle, onTi
       fallback="Idea board"
       onTitleChange={onTitleChange}
       readOnly={readOnly}
+      contentReadOnly={readOnly && !canvasActive}
       summary={(
         <>
           <span>{brainstormData.ideas.length} ideas</span>

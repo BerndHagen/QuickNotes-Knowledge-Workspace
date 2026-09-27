@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   Plus,
+  Copy,
   Trash2,
   Calendar,
   Users,
@@ -39,6 +40,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { copyText, projectTaskText } from '../../lib/workspaceClipboard'
 import { formatDateKey, generateId, parseDateKey } from './noteTypes'
 import { useLatestValue } from './useLatestValue'
 import { useEditorDataSync } from './useEditorDataSync'
@@ -740,6 +742,8 @@ function TaskCard({ task, columnId, columns, team, index, itemCount, onDelete, o
         label={`Actions for ${task.title}`}
         width={230}
       >
+        <MenuItem icon={Copy} onClick={() => { void copyText(projectTaskText(task), 'Task copied'); setMenuOpen(false) }}>Copy title and description</MenuItem>
+        <MenuSeparator />
         <MenuLabel>Position</MenuLabel>
         <MenuItem icon={ChevronsUp} disabled={index === 0} onClick={() => { onMoveWithin('top'); setMenuOpen(false) }}>Move to top</MenuItem>
         <MenuItem icon={MoveUp} disabled={index === 0} onClick={() => { onMoveWithin(-1); setMenuOpen(false) }}>Move up</MenuItem>

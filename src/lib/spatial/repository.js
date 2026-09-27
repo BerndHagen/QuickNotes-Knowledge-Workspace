@@ -19,6 +19,7 @@ import { markRecognizedContentStale } from '../intelligence/model'
 import { queueCaptureChangeInTransaction } from '../capture/cloud'
 import { isCanonicalResourceReferenced } from '../resources/references'
 import { queueAnnotationChangeInTransaction } from './annotationCloud'
+import { sameCloudRevision } from '../noteSync'
 
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0)
 const byZIndex = compareSpatialZOrder
@@ -55,7 +56,8 @@ export async function loadSpatialWorkspace(noteId, kind, ownerIdHint = null) {
       if (marker?.conflict) {
         conflict = marker.conflict
       } else if (remote && pendingDocumentMutation && (
-        !marker || Number(remote.document.revision) > Number(marker.revision)
+        !(remote.document.lastMutationId && [pendingDocumentMutation.mutationId, marker?.pendingMutationId].includes(remote.document.lastMutationId))
+        && (!marker || Number(remote.document.revision) > Number(marker.revision))
       )) {
         conflict = {
           id: `spatial:${noteId}`,
@@ -72,8 +74,8 @@ export async function loadSpatialWorkspace(noteId, kind, ownerIdHint = null) {
           noteId,
           conflict,
         })
-      } else if (remote && !pendingDocumentMutation) {
-        if (!document || new Date(remote.document.updatedAt) > new Date(document.updatedAt)) {
+      } else if (remote && !pendingDocumentMutation && (!marker || Number(remote.document.revision) >= Number(marker.revision))) {
+        if (!document || !sameCloudRevision(remote.document.updatedAt, document.updatedAt) || remote.document.revision !== document.revision) {
           document = remote.document
           pages = remote.pages
           objects = remote.objects
@@ -95,6 +97,7 @@ export async function loadSpatialWorkspace(noteId, kind, ownerIdHint = null) {
       } else if (
         !remote &&
         marker &&
+        !marker.remoteDeleteAccepted &&
         ownerId !== 'local' &&
         globalThis.navigator?.onLine !== false
       ) {
@@ -111,6 +114,9 @@ export async function loadSpatialWorkspace(noteId, kind, ownerIdHint = null) {
       }
 
       if (!document) {
+        if (ownerIdHint && ownerIdHint !== ownerId) {
+          throw new Error('This shared workspace has not been synced by its owner yet. Try again after the owner syncs it.')
+        }
         document = createSpatialDocument(noteId, kind, ownerIdHint || ownerId)
         await db.spatialDocuments.put(document)
         createdDocument = true
@@ -135,10 +141,11 @@ export async function loadSpatialWorkspace(noteId, kind, ownerIdHint = null) {
         objects,
         resources,
         conflict,
+        ownCommit: Boolean(remote?.document.lastMutationId && remote.document.lastMutationId === marker?.acknowledgedMutationId),
       }
     }
   )
-  return { document: loaded.document, pages: loaded.pages, objects: loaded.objects, resources: loaded.resources, conflict: loaded.conflict }
+  return loaded
 }
 
 export async function saveSpatialChanges(noteId, changes = {}) {
@@ -169,8 +176,8 @@ export async function saveSpatialChanges(noteId, changes = {}) {
     async () => {
       const current = await db.spatialDocuments.get(noteId)
       if (!current) throw new Error('The spatial document is not initialized.')
-      const syncState = current.ownerId
-        ? await db.spatialSyncState.get([current.ownerId, noteId])
+      const syncState = ownerId
+        ? await db.spatialSyncState.get([ownerId, noteId])
         : null
       if (syncState?.conflict) {
         throw new Error('Review the Paper or Canvas sync conflict before editing.')

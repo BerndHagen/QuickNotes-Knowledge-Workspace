@@ -6,6 +6,7 @@ const backendHarness = vi.hoisted(() => ({
   onExecute: null,
   signOutError: null,
   signOutThrows: null,
+  failAfterWrite: false,
   tables: {
     folders: [],
     tags: [],
@@ -37,7 +38,14 @@ vi.mock('../lib/backend', () => {
         return { data: null, error: null }
       }
 
-      if (operation === 'upsert') {
+      if (operation === 'update') {
+        const records = backendHarness.tables[table].filter((row) => matchesFilters(row, filters))
+        for (const record of records) Object.assign(record, payload)
+        if (backendHarness.failAfterWrite) { backendHarness.failAfterWrite = false; throw new Error('Response lost') }
+        return { data: records.map((record) => ({ ...record })), error: null }
+      }
+
+      if (operation === 'insert' || operation === 'upsert') {
         const records = Array.isArray(payload) ? payload : [payload]
         for (const record of records) {
           const existingIndex = backendHarness.tables[table].findIndex(
@@ -64,6 +72,8 @@ vi.mock('../lib/backend', () => {
         payload = data
         return query
       },
+      insert: (data) => { operation = 'insert'; payload = data; return query },
+      update: (data) => { operation = 'update'; payload = data; return query },
       delete: () => {
         operation = 'delete'
         return query
@@ -182,7 +192,7 @@ const resetStore = (overrides = {}) => {
 
 const writesFor = (table) =>
   backendHarness.calls.filter(
-    (call) => call.table === table && ['upsert', 'delete'].includes(call.operation)
+    (call) => call.table === table && ['upsert', 'insert', 'update', 'delete'].includes(call.operation)
   )
 
 describe('cloud synchronization reconciliation', () => {
@@ -192,6 +202,7 @@ describe('cloud synchronization reconciliation', () => {
     backendHarness.onExecute = null
     backendHarness.signOutError = null
     backendHarness.signOutThrows = null
+    backendHarness.failAfterWrite = false
     backendHarness.tables.folders = []
     backendHarness.tables.tags = []
     backendHarness.tables.notes = []
@@ -205,6 +216,67 @@ describe('cloud synchronization reconciliation', () => {
 
   afterEach(async () => {
     await clearLocalData()
+  })
+
+  it('keeps normal project edits uninterrupted even when the server clock is far ahead', async () => {
+    backendHarness.tables.notes = [remoteNote({ note_type: 'project', note_data: { columns: [] }, updated_at: '2032-01-01T00:00:00.000Z' })]
+    await useNotesStore.getState().syncWithBackend()
+    for (let index = 1; index <= 3; index++) {
+      const noteData = { columns: [{ id: 'inProgress', name: 'In progress', tasks: Array.from({ length: index }, (_, i) => ({ id: `task-${i}`, title: `Task ${i}` })) }] }
+      useNotesStore.getState().updateNoteDraft('note-1', { noteData })
+      await useNotesStore.getState().updateNote('note-1', { noteData })
+      expect(await useNotesStore.getState().syncWithBackend()).toBe(true)
+      expect(useNotesStore.getState().collaborationConflicts).toEqual([])
+      expect(backendHarness.tables.notes[0].note_data.columns[0].tasks).toHaveLength(index)
+    }
+  })
+
+  it('accepts a peer-tab save acknowledgement without mistaking sync metadata for a content edit', async () => {
+    const local = localNote({ syncStatus: SyncStatus.PENDING, cloudUpdatedAt: timestamp(0), pendingCloudMutationId: 'pending', noteData: { a: 1, b: 2 } })
+    const committed = { ...local, syncStatus: SyncStatus.SYNCED, updatedAt: timestamp(20), cloudUpdatedAt: timestamp(20), pendingCloudMutationId: null, noteData: { b: 2, a: 1 } }
+    resetStore({ notes: [local] })
+    await useNotesStore.getState().applyExternalWorkspaceMutation({ ownerId: 'user-1', noteId: local.id, record: committed })
+    expect(useNotesStore.getState().collaborationConflicts).toEqual([])
+    expect(useNotesStore.getState().notes[0]).toEqual(committed)
+  })
+
+  it('detects a genuine competing update even if its timestamp precedes the local edit', async () => {
+    backendHarness.tables.notes = [remoteNote()]
+    await useNotesStore.getState().syncWithBackend()
+    await useNotesStore.getState().updateNote('note-1', { title: 'My edit' })
+    backendHarness.tables.notes[0] = remoteNote({ title: 'Competing edit', updated_at: timestamp(21) })
+    await useNotesStore.getState().syncWithBackend()
+    expect(useNotesStore.getState().notes[0].title).toBe('My edit')
+    expect(useNotesStore.getState().collaborationConflict.remote.title).toBe('Competing edit')
+  })
+
+  it('does not overwrite a cloud write made between the fetch and compare-and-swap', async () => {
+    backendHarness.tables.notes = [remoteNote()]
+    await useNotesStore.getState().syncWithBackend()
+    await useNotesStore.getState().updateNote('note-1', { title: 'My edit' })
+    backendHarness.onExecute = async ({ table, operation }) => {
+      if (table !== 'notes' || operation !== 'update') return
+      backendHarness.onExecute = null
+      backendHarness.tables.notes[0] = remoteNote({ title: 'Won the race', updated_at: timestamp(22) })
+    }
+    expect(await useNotesStore.getState().syncWithBackend()).toBe(false)
+    expect(backendHarness.tables.notes[0].title).toBe('Won the race')
+    expect((await getPendingSyncItems()).some((item) => item.table === 'notes')).toBe(true)
+    await useNotesStore.getState().syncWithBackend()
+    expect(useNotesStore.getState().collaborationConflict.remote.title).toBe('Won the race')
+  })
+
+  it('recognizes its committed write after a lost response while retaining newer local edits', async () => {
+    backendHarness.tables.notes = [remoteNote()]
+    await useNotesStore.getState().syncWithBackend()
+    await useNotesStore.getState().updateNote('note-1', { title: 'First edit' })
+    backendHarness.failAfterWrite = true
+    expect(await useNotesStore.getState().syncWithBackend()).toBe(false)
+    expect(backendHarness.tables.notes[0].title).toBe('First edit')
+    await useNotesStore.getState().updateNote('note-1', { title: 'Continued editing' })
+    expect(await useNotesStore.getState().syncWithBackend()).toBe(true)
+    expect(useNotesStore.getState().collaborationConflicts).toEqual([])
+    expect(backendHarness.tables.notes[0].title).toBe('Continued editing')
   })
 
   it('coalesces simultaneous synchronization requests into one backend run', async () => {
@@ -333,7 +405,7 @@ describe('cloud synchronization reconciliation', () => {
     await addToSyncQueue('notes', 'insert', note)
 
     backendHarness.onExecute = async ({ table, operation }) => {
-      if (table !== 'notes' || operation !== 'upsert') return
+      if (table !== 'notes' || !['insert', 'update'].includes(operation)) return
       backendHarness.onExecute = null
       const edited = {
         ...note,

@@ -10,11 +10,22 @@ const remote = vi.hoisted(() => ({
     resources: [],
   },
   writes: [],
+  failAfterWrite: false,
 }))
 
 vi.mock('../backend', () => ({
   isBackendConfigured: () => true,
   backend: {
+    rpc: async (_name, args) => {
+      const current = remote.rows.spatial_documents[0]
+      if ((current?.revision ?? null) !== args.p_expected_revision) return { data: { saved: false, document: current }, error: null }
+      const committed = { ...args.p_document, revision: (current?.revision || 0) + 1, last_mutation_id: args.p_mutation_id }
+      remote.rows.spatial_documents = [committed]
+      remote.writes.push('graph:commit')
+      for (const object of args.p_objects) remote.rows.spatial_objects = [...remote.rows.spatial_objects.filter((row) => row.id !== object.id), object]
+      if (remote.failAfterWrite) { remote.failAfterWrite = false; throw new Error('Lost response') }
+      return { data: { saved: true, document: committed }, error: null }
+    },
     from: (table) => {
       let rows = [...remote.rows[table]]
       let deleting = false
@@ -39,8 +50,9 @@ vi.mock('../backend', () => ({
   },
 }))
 
-import { clearLocalData, db, setActiveWorkspaceOwner } from '../db'
+import { clearLocalData, coalesceSyncQueueItem, db, setActiveWorkspaceOwner } from '../db'
 import { fetchRemoteSpatialWorkspace, resolveSpatialConflict, syncSpatialQueue } from './cloud'
+import { loadSpatialWorkspace } from './repository'
 
 const ownerId = 'owner-spatial'
 const noteId = 'canvas-note'
@@ -103,6 +115,34 @@ describe('Paper/Canvas same-owner conflict safety', () => {
     remote.rows.spatial_objects = []
     remote.rows.resources = []
     remote.writes = []
+    remote.failAfterWrite = false
+  })
+
+  it('recovers a committed response lost before newer local edits were queued', async () => {
+    await db.spatialDocuments.put(localDocument(3))
+    await db.spatialSyncState.put({ ownerId, noteId, revision: 2, lastSyncedAt: timestamp })
+    await coalesceSyncQueueItem('spatial_documents', 'update', { ...localDocument(3), id: noteId }, ownerId)
+    await coalesceSyncQueueItem('spatial_objects', 'update', localObject('object-a', 'First edit'), ownerId)
+    remote.failAfterWrite = true
+    await expect(syncSpatialQueue(ownerId)).rejects.toThrow('Lost response')
+    await coalesceSyncQueueItem('spatial_documents', 'update', { ...localDocument(4), id: noteId }, ownerId)
+    await coalesceSyncQueueItem('spatial_objects', 'update', localObject('object-a', 'Second edit'), ownerId)
+    expect(await syncSpatialQueue(ownerId)).toBe(2)
+    expect(remote.rows.spatial_documents[0].revision).toBe(4)
+    expect(remote.rows.spatial_objects[0].data.text).toBe('Second edit')
+    expect((await db.spatialSyncState.get([ownerId, noteId])).conflict).toBeNull()
+    expect(await db.syncQueue.count()).toBe(0)
+    expect((await loadSpatialWorkspace(noteId, 'canvas', ownerId)).ownCommit).toBe(true)
+  })
+
+  it('keeps image bytes while their graph has an unresolved conflict', async () => {
+    await db.spatialDocuments.put(localDocument(2))
+    await db.spatialSyncState.put({ ownerId, noteId, revision: 1 })
+    await coalesceSyncQueueItem('spatial_documents', 'update', { ...localDocument(2), id: noteId }, ownerId)
+    await coalesceSyncQueueItem('resources', 'delete', { id: 'image-used-by-cloud' }, ownerId)
+    expect(await syncSpatialQueue(ownerId)).toBe(0)
+    expect(remote.writes).toEqual([])
+    expect(await db.syncQueue.count()).toBe(2)
   })
 
   it('blocks queued graph mutations when the remote revision advanced', async () => {

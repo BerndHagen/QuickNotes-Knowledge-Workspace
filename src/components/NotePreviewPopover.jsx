@@ -1,7 +1,11 @@
 import { cloneElement, useState, useRef, useEffect, useId, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Eye, FileText, Calendar, Tag, Folder, Pin, Star } from 'lucide-react'
+import { FileText, Calendar, Tag, Folder, Pin, Star } from 'lucide-react'
 import { useNotesStore } from '../store'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../lib/db'
+import { workspacePreview } from '../lib/workspacePreview'
+import { fetchRemoteSpatialWorkspace } from '../lib/spatial/cloud'
 
 const supportsHoverPreview = () =>
   typeof window === 'undefined' ||
@@ -19,6 +23,16 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
 
   const { notes, folders } = useNotesStore()
   const note = notes.find((n) => n.id === noteId)
+  const spatial = useLiveQuery(async () => {
+    if (!isVisible || !['paper', 'canvas', 'brainstorm'].includes(note?.noteType)) return null
+    const document = await db.spatialDocuments.get(noteId)
+    if (!document) return fetchRemoteSpatialWorkspace(noteId).catch(() => null)
+    const [pages, objects] = await Promise.all([
+      db.spatialPages.where('noteId').equals(noteId).toArray(),
+      db.spatialObjects.where('noteId').equals(noteId).toArray(),
+    ])
+    return { pages, objects }
+  }, [isVisible, noteId, note?.noteType], null)
 
   useEffect(() => {
     return () => {
@@ -51,7 +65,7 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
     const padding = 10
     const gap = 10
     const popoverWidth = Math.min(320, Math.max(window.innerWidth - padding * 2, 0))
-    const popoverHeight = Math.min(280, Math.max(window.innerHeight - padding * 2, 0))
+    const popoverHeight = Math.min(popoverRef.current?.getBoundingClientRect().height || 320, Math.max(window.innerHeight - padding * 2, 0))
     const leftX = rect.left - popoverWidth - gap
     const rightX = rect.right + gap
     const preferredX = position === 'left' ? leftX : rightX
@@ -93,6 +107,9 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
 
   useEffect(() => {
     if (!isVisible) return
+    updatePosition()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition)
+    if (popoverRef.current) observer?.observe(popoverRef.current)
     const handleViewportChange = () => updatePosition()
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') setIsVisible(false)
@@ -101,18 +118,12 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
     window.addEventListener('scroll', handleViewportChange, true)
     document.addEventListener('keydown', handleKeyDown)
     return () => {
+      observer?.disconnect()
       window.removeEventListener('resize', handleViewportChange)
       window.removeEventListener('scroll', handleViewportChange, true)
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [isVisible, updatePosition])
-
-  const getContentPreview = (content) => {
-    if (!content) return 'No content'
-    const parsed = new DOMParser().parseFromString(String(content), 'text/html')
-    const text = parsed.body.textContent || ''
-    return text.slice(0, 300) + (text.length > 300 ? '...' : '')
-  }
 
   const getFolder = () => {
     if (!note?.folderId) return null
@@ -135,6 +146,7 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
   if (!note) return children
 
   const folder = getFolder()
+  const preview = workspacePreview(note, spatial)
   const childRef = children.ref
   const setTriggerRef = (node) => {
     triggerRef.current = node
@@ -173,7 +185,7 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
           id={previewId}
           role="tooltip"
           className="fixed z-50 w-[min(20rem,calc(100vw-1.25rem))] overflow-hidden rounded-card border border-strong bg-surface-raised shadow-md animate-menu-in"
-          style={{ left: coords.x, top: coords.y }}
+          style={{ left: coords.x, top: coords.y, maxHeight: 'calc(100vh - 20px)', overflowY: 'auto' }}
           onMouseEnter={() => {
             if (timeoutRef.current) {
               clearTimeout(timeoutRef.current)
@@ -183,7 +195,6 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
         >
           <div className="px-4 py-3 bg-surface-sunken border-b border-subtle">
             <div className="flex items-start gap-2">
-              <Eye className="w-4 h-4 text-content-subtle mt-0.5 shrink-0" />
               <div className="min-w-0">
                 <h4 className="font-medium text-content truncate">
                   {note.title}
@@ -204,8 +215,9 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
             </div>
           </div>
           <div className="p-4">
-            <p className="text-sm text-content-muted leading-relaxed line-clamp-6">
-              {getContentPreview(note.content)}
+            <p className="mb-2 text-sm font-medium text-content">{preview.summary}</p>
+            <p className="whitespace-pre-line text-sm text-content-muted leading-relaxed line-clamp-6">
+              {preview.detail}
             </p>
           </div>
           {note.tags && note.tags.length > 0 && (
@@ -229,7 +241,7 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
           <div className="px-4 py-2 bg-surface-sunken border-t border-subtle flex items-center justify-between text-xs text-content-muted">
             <span className="flex items-center gap-1">
               <FileText className="w-3 h-3" />
-              {(note.content || '').replace(/<[^>]*>/g, '').trim().split(/\s+/).filter(Boolean).length} words
+              {note.noteType === 'standard' || !note.noteType ? 'Note' : 'Workspace'}
             </span>
             {note.starred && (
               <span className="inline-flex items-center gap-1 text-warning">

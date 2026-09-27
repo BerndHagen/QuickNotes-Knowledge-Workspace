@@ -312,8 +312,8 @@
 }
 
 .qn-editor-page:focus-within .qn-document-page-edge {
-  border-width: 2px;
-  border-color: var(--qn-accent);
+  border-width: 1px;
+  border-color: var(--qn-workspace-focus-border);
 }
 
 .qn-editor-page .ProseMirror {

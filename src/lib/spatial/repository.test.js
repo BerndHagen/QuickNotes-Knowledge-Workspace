@@ -81,11 +81,10 @@ describe('spatial IndexedDB repository', () => {
     await expect(loadSpatialWorkspace('canvas-note', 'paper')).rejects.toThrow('does not match')
   })
 
-  it('keeps an initial Paper page owned by the note owner in a shared workspace', async () => {
-    const workspace = await loadSpatialWorkspace('shared-paper', 'paper', 'note-owner-id')
-
-    expect(workspace.document.ownerId).toBe('note-owner-id')
-    expect(workspace.pages[0].ownerId).toBe('note-owner-id')
+  it('never fabricates an empty graph when a shared workspace is unavailable', async () => {
+    await expect(loadSpatialWorkspace('shared-paper', 'paper', 'note-owner-id')).rejects.toThrow('shared workspace')
+    expect(await db.spatialDocuments.get('shared-paper')).toBeUndefined()
+    expect(await db.spatialPages.where('noteId').equals('shared-paper').count()).toBe(0)
   })
 
   it('persists and reopens 10,000 strokes without a monolithic snapshot', async () => {

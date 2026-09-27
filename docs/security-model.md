@@ -10,8 +10,14 @@ authorization; hiding a control is not enforcement.
 Owner IDs are derived from the authenticated session/server policy. Local
 stores and queues are owner scoped to prevent account switching from exposing
 another workspace. Sharing grants note/resource reads and only the documented
-correction/document permissions. Shared spatial and annotation writes are
-owner-only. Revocation removes remote visibility immediately.
+correction/document permissions. Accepted edit recipients can save structured
+notes and spatial workspaces through checked RPCs. Those functions derive
+ownership from the source note, enforce active edit permission, reject stale
+revisions and preserve graph constraints in one transaction. Direct spatial
+table writes and annotation writes remain owner-only. Revocation removes remote
+visibility immediately. The rollback-only checks in
+`supabase/tests/workspace_collaboration.sql` exercise authenticated editor/viewer
+roles, stale writes, retries, graph rollback, direct-write denial and revocation.
 
 ## Content and imports
 

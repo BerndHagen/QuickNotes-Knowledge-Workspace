@@ -27,6 +27,7 @@ const documentToRemote = (record, userId) => ({
   kind: record.kind,
   schema_version: record.schemaVersion,
   revision: record.revision || 0,
+  last_mutation_id: record.lastMutationId,
   settings: record.settings || {},
   viewport: record.viewport || {},
   created_at: record.createdAt,
@@ -78,13 +79,6 @@ const resourceToRemote = (record, userId) => ({
   updated_at: record.updatedAt,
 })
 
-const toRemote = (table, record, userId) => {
-  if (table === 'spatial_documents') return documentToRemote(record, userId)
-  if (table === 'spatial_pages') return pageToRemote(record, userId)
-  if (table === 'spatial_objects') return objectToRemote(record, userId)
-  return resourceToRemote(record, userId)
-}
-
 const fromRemoteDocument = (record) => ({
   noteId: record.note_id,
   ownerId: record.user_id,
@@ -95,6 +89,7 @@ const fromRemoteDocument = (record) => ({
   viewport: record.viewport || {},
   createdAt: record.created_at,
   updatedAt: record.updated_at,
+  lastMutationId: record.last_mutation_id,
 })
 
 const fromRemotePage = (record) => ({
@@ -244,7 +239,6 @@ export async function fetchRemoteSpatialDocument(noteId, ownerId = getActiveWork
     .from('spatial_documents')
     .select('*')
     .eq('note_id', noteId)
-    .eq('user_id', ownerId)
     .limit(1)
   if (error) throw error
   return data?.[0] ? fromRemoteDocument(data[0]) : null
@@ -255,65 +249,85 @@ export async function syncSpatialQueue(userId) {
   const items = (await getPendingSyncItems())
     .filter((item) => SPATIAL_SYNC_TABLES.has(item.table))
     .sort((left, right) => spatialQueuePriority(left) - spatialQueuePriority(right) || left.id - right.id)
-  const conflictedNoteIds = new Set()
+  let count = 0
+  // Images remain owned by their uploader. Upload bytes before attaching them;
+  // a failed graph commit retains the graph outbox for a safe retry.
+  for (const item of items.filter((entry) => entry.table === 'resources' && entry.operation !== 'delete')) {
+    const { error } = await backend.from('resources').upsert(resourceToRemote(item.data, userId))
+    if (error) throw error
+    if (await acknowledgeSyncItem(item)) count++
+  }
   const noteIds = [...new Set(items.map(spatialNoteIdForItem).filter(Boolean))]
   for (const noteId of noteIds) {
+    if (getActiveWorkspaceOwner() !== userId) break
     const graphItems = items.filter((item) => spatialNoteIdForItem(item) === noteId)
-    const marker = await db.spatialSyncState.get([userId, noteId])
-    if (marker?.conflict) {
-      conflictedNoteIds.add(noteId)
+    const documentItem = graphItems.find((item) => item.table === 'spatial_documents')
+    if (!documentItem) continue
+    if (documentItem.operation === 'delete') {
+      const { error } = await backend.from('spatial_documents').delete().eq('note_id', noteId).eq('user_id', userId)
+      if (error) throw error
+      for (const item of graphItems) if (await acknowledgeSyncItem(item)) count++
+      await db.spatialSyncState.delete([userId, noteId])
       continue
     }
+    let marker = await db.spatialSyncState.get([userId, noteId])
+    if (marker?.conflict) continue
     const [local, remote] = await Promise.all([
-      db.spatialDocuments.get(noteId),
-      fetchRemoteSpatialDocument(noteId, userId),
+      db.spatialDocuments.get(noteId), fetchRemoteSpatialDocument(noteId, userId),
     ])
-    const documentItems = graphItems.filter((item) => item.table === 'spatial_documents')
-    const onlyDocumentDelete = documentItems.length > 0 && documentItems.every((item) => item.operation === 'delete')
+    const replay = remote?.lastMutationId === documentItem.mutationId
+    // A response can be lost after the server commits, while new local edits
+    // replace the queued mutation. Retain its receipt separately from the queue.
+    if (remote?.lastMutationId && remote.lastMutationId === marker?.pendingMutationId) {
+      marker = { ...spatialSyncMarker(remote), ownerId: userId }
+      await db.spatialSyncState.put(marker)
+    }
     const conflictKind = remote
-      ? (!onlyDocumentDelete && (!marker || Number(remote.revision) > Number(marker.revision)) ? 'concurrent-update' : null)
-      : (marker && !marker.remoteDeleteAccepted && !onlyDocumentDelete ? 'remote-delete' : null)
+      ? (!replay && (!marker || Number(remote.revision) !== Number(marker.revision)) ? 'concurrent-update' : null)
+      : (marker && !marker.remoteDeleteAccepted ? 'remote-delete' : null)
     if (conflictKind) {
       await recordSpatialConflict(userId, noteId, local, remote, conflictKind)
-      conflictedNoteIds.add(noteId)
+      notifyCanonicalContentPersisted(noteId, userId)
+      continue
     }
+    const put = (table, convert) => graphItems.filter((item) => item.table === table && item.operation !== 'delete').map((item) => convert(item.data, userId))
+    const deleted = (table) => graphItems.filter((item) => item.table === table && item.operation === 'delete').map((item) => item.data.id)
+    if (!replay) {
+      await db.spatialSyncState.put({ ...marker, ownerId: userId, noteId, remoteDeleteAccepted: marker?.remoteDeleteAccepted ?? !remote, pendingMutationId: documentItem.mutationId })
+    }
+    const { data, error } = replay ? { data: { saved: true, document: documentToRemote(remote, userId) }, error: null }
+      : await backend.rpc('apply_spatial_changes_checked', {
+          p_note_id: noteId,
+          p_expected_revision: marker?.remoteDeleteAccepted ? null : marker?.revision ?? null,
+          p_mutation_id: documentItem.mutationId,
+          p_document: documentToRemote(documentItem.data, userId),
+          p_pages: put('spatial_pages', pageToRemote),
+          p_objects: put('spatial_objects', objectToRemote),
+          p_delete_page_ids: deleted('spatial_pages'),
+          p_delete_object_ids: deleted('spatial_objects'),
+        })
+    if (error) throw error
+    if (!data?.saved) {
+      await recordSpatialConflict(userId, noteId, local, data?.document ? fromRemoteDocument(data.document) : null, data?.document ? 'concurrent-update' : 'remote-delete')
+      notifyCanonicalContentPersisted(noteId, userId)
+      continue
+    }
+    const committed = fromRemoteDocument(data.document)
+    // Advance the accepted baseline even if newer local edits changed the
+    // queued mutation while this request was in flight.
+    await db.spatialSyncState.put({ ...spatialSyncMarker(committed), ownerId: userId, acknowledgedMutationId: committed.lastMutationId })
+    for (const item of graphItems) if (await acknowledgeSyncItem(item)) count++
+    notifyCanonicalContentPersisted(noteId, userId)
   }
-  let count = 0
-  for (const item of items) {
-    const itemNoteId = spatialNoteIdForItem(item)
-    if (
-      (itemNoteId && conflictedNoteIds.has(itemNoteId)) ||
-      (!itemNoteId && conflictedNoteIds.size > 0 && ['spatial_pages', 'spatial_objects'].includes(item.table))
-    ) continue
-    if (item.operation === 'delete') {
-      const key = item.table === 'spatial_documents' ? 'note_id' : 'id'
-      const { error } = await backend.from(item.table).delete().eq(key, item.data.id).eq('user_id', userId)
-      if (error) throw error
-    } else {
-      const table = item.table === 'spatial_documents'
-        ? db.spatialDocuments
-        : item.table === 'spatial_pages'
-          ? db.spatialPages
-          : item.table === 'spatial_objects'
-            ? db.spatialObjects
-            : db.resources
-      const current = await table.get(item.data.id || item.data.noteId)
-      if (!current) throw new Error('A queued spatial row no longer exists locally.')
-      const { error } = await backend.from(item.table).upsert(toRemote(item.table, current, userId))
-      if (error) throw error
-    }
-    if (await acknowledgeSyncItem(item)) {
-      count += 1
-      if (item.table === 'spatial_documents') {
-        const noteId = spatialNoteIdForItem(item)
-        if (item.operation === 'delete') {
-          await db.spatialSyncState.delete([userId, noteId])
-        } else {
-          const current = await db.spatialDocuments.get(noteId)
-          if (current) await db.spatialSyncState.put(spatialSyncMarker(current))
-        }
-      }
-    }
+  // A referenced image must survive any graph that is still awaiting review
+  // or contains edits created during this upload. Delete bytes only once all
+  // graph mutations in this account have been acknowledged.
+  const pendingGraphs = (await getPendingSyncItems()).some((item) => spatialNoteIdForItem(item))
+  for (const item of items.filter((entry) => !pendingGraphs && entry.table === 'resources' && entry.operation === 'delete')) {
+    if (getActiveWorkspaceOwner() !== userId) break
+    const { error } = await backend.from('resources').delete().eq('id', item.data.id).eq('user_id', userId)
+    if (error) throw error
+    if (await acknowledgeSyncItem(item)) count++
   }
   return count
 }
@@ -349,7 +363,7 @@ export async function resolveSpatialConflict(noteId, choice, ownerId = getActive
           if (remote.pages.length) await db.spatialPages.bulkPut(remote.pages)
           if (remote.objects.length) await db.spatialObjects.bulkPut(remote.objects)
           if (remote.resources.length) await db.resources.bulkPut(remote.resources)
-          await db.spatialSyncState.put(spatialSyncMarker(remote.document, remote.document.updatedAt))
+          await db.spatialSyncState.put({ ...spatialSyncMarker(remote.document, remote.document.updatedAt), ownerId })
         } else {
           await db.spatialSyncState.delete([ownerId, noteId])
         }
@@ -411,13 +425,12 @@ export async function resolveSpatialConflict(noteId, choice, ownerId = getActive
   return { resolved: true, remoteExists: Boolean(remote) }
 }
 
-export async function fetchRemoteSpatialWorkspace(noteId) {
+export async function fetchRemoteSpatialWorkspace(noteId, attempt = 0) {
   if (!isCloudWorkspace() || globalThis.navigator?.onLine === false) return null
   const { data: documentRows, error: documentError } = await backend
     .from('spatial_documents')
     .select('*')
     .eq('note_id', noteId)
-    .eq('user_id', getActiveWorkspaceOwner())
     .limit(1)
   if (documentError) throw documentError
   const remoteDocument = documentRows?.[0]
@@ -435,6 +448,14 @@ export async function fetchRemoteSpatialWorkspace(noteId) {
     const { data, error } = await backend.from('resources').select('*').in('id', resourceIds)
     if (error) throw error
     resourceRows = data || []
+  }
+  // Graph reads span requests. Verify the commit marker again so a concurrent
+  // editor cannot leave us with pages and objects from different revisions.
+  const confirmed = await fetchRemoteSpatialDocument(noteId)
+  if (!confirmed || Number(confirmed.revision) !== Number(remoteDocument.revision)
+    || confirmed.lastMutationId !== remoteDocument.last_mutation_id) {
+    if (attempt < 2) return fetchRemoteSpatialWorkspace(noteId, attempt + 1)
+    throw new Error('This workspace is being updated. Please try again.')
   }
   return {
     document: fromRemoteDocument(remoteDocument),

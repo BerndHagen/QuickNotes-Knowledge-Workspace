@@ -16,6 +16,7 @@
 | v8 | annotationSyncState | annotation remote marker |
 | v9 | semanticEmbeddings/indexState | optional rebuildable derived boundary; empty is valid |
 | v10 | spatialSyncState | Paper/Canvas remote baselines and durable conflict-review markers |
+| v11 | sharedDrafts | account/note-scoped structured shared drafts and pending mutation receipts |
 
 Canonical binary payloads are stored in `resourceBlobs`; Paper/Canvas legacy
 image data remains in the spatial `resources` contract. Workspace snapshots do

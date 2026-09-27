@@ -10,6 +10,8 @@ import {
 } from '../../lib/spatial/history'
 import { compareSpatialZOrder } from '../../lib/spatial/geometry'
 import { resolveSpatialConflict } from '../../lib/spatial/cloud'
+import { backend, isBackendConfigured } from '../../lib/backend'
+import { useNotesStore } from '../../store'
 
 export const applySpatialChanges = (current, changes) => {
   const deleteObjectIds = new Set(changes.deleteObjectIds || [])
@@ -63,6 +65,7 @@ export default function useSpatialWorkspace(note, kind) {
   const writeChainRef = useRef(Promise.resolve())
   const failedChangesRef = useRef([])
   const loadTokenRef = useRef(0)
+  const editGenerationRef = useRef(0)
 
   const replaceWorkspace = useCallback((value) => {
     workspaceRef.current = value
@@ -84,7 +87,7 @@ export default function useSpatialWorkspace(note, kind) {
       .then(async (loaded) => {
         if (!active || token !== loadTokenRef.current) return
         const preset = note.noteData?.spatialPreset
-        if (kind === 'paper' && preset && loaded.pages.length === 1 && loaded.objects.length === 0) {
+        if (!note.isShared && kind === 'paper' && preset && loaded.pages.length === 1 && loaded.objects.length === 0) {
           const page = loaded.pages[0]
           loaded.pages = [{
             ...page,
@@ -103,7 +106,62 @@ export default function useSpatialWorkspace(note, kind) {
         setLoadError(error)
       })
     return () => { active = false }
-  }, [kind, note.id, note.noteData?.spatialPreset, note.userId, replaceWorkspace])
+  }, [kind, note.id, note.isShared, note.noteData?.spatialPreset, note.userId, replaceWorkspace])
+
+  useEffect(() => {
+    const user = useNotesStore.getState().user
+    if (!isBackendConfigured() || !user?.id || user.isLocal) return undefined
+    let active = true
+    let loading = false
+    let timer
+    const refresh = async () => {
+      if (!active || loading || !workspaceRef.current || document.visibilityState === 'hidden') return
+      if (useNotesStore.getState().isSyncing) {
+        clearTimeout(timer)
+        timer = setTimeout(() => void refresh(), 500)
+        return
+      }
+      loading = true
+      const generation = editGenerationRef.current
+      try {
+        await writeChainRef.current
+        const loaded = await loadSpatialWorkspace(note.id, kind, note.userId)
+        if (!active || generation !== editGenerationRef.current) return
+        setLoadError(null)
+        setSpatialConflict(loaded.conflict || null)
+        // Do not reset selection/history for our own save echo.
+        if (loaded.document.updatedAt !== workspaceRef.current?.document.updatedAt && !loaded.conflict) {
+          replaceWorkspace(loaded)
+          if (!loaded.ownCommit) {
+            historyRef.current = createSpatialHistory()
+            setHistoryState({ canUndo: false, canRedo: false })
+          }
+        }
+      } catch (error) {
+        if (active) setLoadError(error)
+      } finally {
+        loading = false
+      }
+    }
+    const schedule = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => void refresh(), 300)
+    }
+    const channel = backend.channel(`spatial-workspace:${note.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'spatial_documents', filter: `note_id=eq.${note.id}` }, schedule)
+      .subscribe()
+    const interval = setInterval(() => void refresh(), 20000)
+    window.addEventListener('online', schedule)
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      clearInterval(interval)
+      channel.unsubscribe()
+      window.removeEventListener('online', schedule)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [kind, note.id, note.userId, replaceWorkspace])
 
   const refreshHistoryState = useCallback(() => {
     setHistoryState({
@@ -114,6 +172,7 @@ export default function useSpatialWorkspace(note, kind) {
 
   const persist = useCallback((changes) => {
     if (spatialConflict) return Promise.resolve()
+    editGenerationRef.current++
     setSaveStatus('saving')
     writeChainRef.current = writeChainRef.current
       .catch(() => undefined)

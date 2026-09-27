@@ -1,0 +1,48 @@
+/* One quiet surface-focus treatment; keyboard controls retain their focus ring. */
+:root {
+  --qn-workspace-focus-border: color-mix(in srgb, var(--qn-accent) 45%, var(--qn-border-subtle));
+}
+
+.qn-structured-workspace:focus-within,
+.qn-spatial-interaction-surface:focus-visible {
+  outline: 1px solid var(--qn-workspace-focus-border);
+  outline-offset: -1px;
+}
+
+.qn-note-count {
+  font: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Covers the shared Button/IconButton and existing native plus controls.
+   Explicitly override variant/toolbar treatments in both themes. */
+button:has(> svg.lucide-plus) {
+  border: 1px solid var(--qn-border-subtle) !important;
+  background: var(--qn-surface-raised) !important;
+  color: var(--qn-text) !important;
+  box-shadow: none !important;
+}
+
+button:has(> svg.lucide-plus):enabled:hover {
+  background: var(--qn-surface-hover) !important;
+}
+
+button:has(> svg.lucide-plus):enabled:active {
+  background: var(--qn-surface-active) !important;
+}
+
+button:has(> svg.lucide-plus):disabled {
+  opacity: 0.5;
+}
+
+.qn-workspace-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--qn-border-subtle);
+  background: var(--qn-surface-raised);
+}

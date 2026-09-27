@@ -50,6 +50,7 @@ import {
 } from '../lib/versionCheckpoints'
 import { insertTextIntoActiveField } from '../lib/textFieldInsertion'
 import { useRealtimeCollaboration } from '../lib/useCollaboration'
+import { copyWorkspaceContent } from '../lib/workspaceClipboard'
 import { getFolderIcon } from '../lib/folderIcons'
 import { MAX_NOTE_TITLE_LENGTH, MAX_TAG_NAME_LENGTH } from '../lib/dataValidation'
 import { getNotePaperType, normalizePaperType } from '../lib/paperStyles'
@@ -373,11 +374,10 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
   const currentFolder = note?.folderId ? folders.find((f) => f.id === note.folderId) : null
   const isShared = !!note?.isShared
   const isReadOnly = !!note?.isShared && note?.sharePermission === 'view'
-  const isSpatialShared = isShared && ['paper', 'canvas'].includes(note?.contentKind || note?.noteType)
-  const workspaceReadOnly = isReadOnly || isSpatialShared || Boolean(noteConflict)
+  const workspaceReadOnly = isReadOnly || Boolean(noteConflict)
   const resourceReadOnly = isReadOnly || isShared
   const isSpecialized = hasSpecializedEditor(note?.noteType)
-  const cloudEnabled = isBackendConfigured()
+  const cloudEnabled = isBackendConfigured() && Boolean(user?.id) && !user?.isLocal
   const commentsEnabled = cloudEnabled && Boolean(user?.id) && !user?.isLocal
   const ownsSpatialZoom = ['paper', 'canvas'].includes(note?.contentKind || note?.noteType)
   // Structured workspaces reflow to their available width. Applying document-
@@ -466,13 +466,6 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
         </div>
       )}
 
-      {isSpatialShared && !isReadOnly && (
-        <div role="status" className="flex shrink-0 items-center gap-2 border-b border-subtle bg-surface-sunken px-4 py-2 text-ui-md text-content-muted">
-          <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Shared Paper and Canvas surfaces are view-only; concurrent spatial editing is intentionally not claimed.
-        </div>
-      )}
-
       {noteConflict && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-warning-border bg-warning-soft px-4 py-2 text-ui-md text-warning-text">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -503,6 +496,19 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
                   setSpecializedContextMenu({ x: e.clientX, y: e.clientY })
                 }}
               >
+                {!showBack && (
+                  <div className="qn-workspace-actions" aria-label="Workspace actions">
+                    <button type="button" className="inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-ui-sm hover:bg-surface-hover" onClick={() => void copyWorkspaceContent(note)}>
+                      <Copy className="h-4 w-4" aria-hidden="true" />Copy content
+                    </button>
+                    {cloudEnabled && !isShared && (
+                      <button type="button" className="inline-flex items-center gap-1.5 rounded-control border border-subtle px-2 py-1 text-ui-sm hover:bg-surface-hover" onClick={() => setShareModalOpen(true, note.id)}>
+                        <Share2 className="h-4 w-4" aria-hidden="true" />Share
+                      </button>
+                    )}
+                    <IconButton ref={menuButtonRef} icon={MoreVertical} label={t('editor.moreActions', 'More actions')} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)} />
+                  </div>
+                )}
                 {showBack && (
                   <div className="qn-ribbon-note-bar grid min-h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2">
                     <div className="min-w-0 justify-self-start">
@@ -553,8 +559,7 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
                     </div>
                   </div>
                 )}
-                <fieldset
-                  disabled={workspaceReadOnly}
+                <div
                   aria-label={workspaceReadOnly ? 'Read-only note workspace' : undefined}
                   className="min-h-0 min-w-0 flex-1 border-0 p-0"
                   data-workspace-zoom={appliesWorkspaceZoom ? workspaceZoom : undefined}
@@ -595,7 +600,7 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
                       todayViewToken={todayViewToken}
                     />
                   </Suspense>
-                </fieldset>
+                </div>
               </div>
             )
           })()
@@ -824,6 +829,7 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
         label={t('editor.moreActions', 'Note actions')}
         width={230}
       >
+        <MenuItem icon={Copy} onClick={() => { void copyWorkspaceContent(note); setMenuOpen(false) }}>Copy content</MenuItem>
         {!isSpecialized && (
           <MenuItem
             icon={Search}
