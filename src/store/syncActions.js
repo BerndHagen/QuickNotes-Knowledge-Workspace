@@ -1,5 +1,6 @@
 import toast from 'react-hot-toast'
-import { backend, isBackendConfigured } from '../lib/backend'
+import { backend, getBackendSchemaStatus, isBackendConfigured } from '../lib/backend'
+import { describeSchemaState } from '../lib/backendSchema'
 import {
   acknowledgeSyncItem,
   db,
@@ -73,6 +74,21 @@ export function createSyncActions({
           }
         } catch (error) {
           set({ isSyncing: false, lastSyncError: error.message || 'Session validation failed' })
+          return false
+        }
+
+        // Never write into a database older than this client: it would lack
+        // the columns and functions this build relies on. Local edits stay
+        // queued and upload once the database has been updated.
+        try {
+          const schema = await getBackendSchemaStatus()
+          set({ backendSchema: schema })
+          if (!schema.syncAllowed) {
+            set({ isSyncing: false, lastSyncError: describeSchemaState(schema) })
+            return false
+          }
+        } catch (error) {
+          set({ isSyncing: false, lastSyncError: error.message || 'The cloud database could not be reached' })
           return false
         }
 

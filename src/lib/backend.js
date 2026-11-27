@@ -1,18 +1,34 @@
 import { createClient } from '@supabase/supabase-js'
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || ''
-const SUPABASE_PUBLIC_KEY =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || ''
+import { resolveBackendConfig } from './backendConfig'
+import { inspectSchema } from './backendSchema'
 
-export const isBackendConfigured = () => {
-  if (!SUPABASE_URL || !SUPABASE_PUBLIC_KEY) return false
+// Resolved once per page load: connecting to or disconnecting from a project
+// reloads the application, so every module sees one consistent backend.
+const activeBackend = resolveBackendConfig(import.meta.env)
+const SUPABASE_URL = activeBackend?.url || ''
+const SUPABASE_PUBLIC_KEY = activeBackend?.publicKey || ''
 
-  try {
-    const url = new URL(SUPABASE_URL)
-    return ['http:', 'https:'].includes(url.protocol) && SUPABASE_PUBLIC_KEY.length >= 20
-  } catch {
-    return false
+export const isBackendConfigured = () => Boolean(activeBackend)
+
+/** The project in effect: `{ url, publicKey, source: 'device' | 'build' }` or null. */
+export const getActiveBackend = () => activeBackend
+
+let schemaInspection = null
+
+/**
+ * The connected database's schema status, checked once per page load (a
+ * failed check is retried on the next call). See backendSchema.js.
+ */
+export function getBackendSchemaStatus({ refresh = false } = {}) {
+  if (!activeBackend) return Promise.resolve(null)
+  if (refresh || !schemaInspection) {
+    schemaInspection = inspectSchema(backend).catch((error) => {
+      schemaInspection = null
+      throw error
+    })
   }
+  return schemaInspection
 }
 
 export const getBackendResumableUploadEndpoint = () => {
@@ -26,7 +42,12 @@ export const getBackendResumableUploadEndpoint = () => {
   return new URL('/storage/v1/upload/resumable', url).href
 }
 
+export const DESKTOP_AUTH_CALLBACK = 'quicknotes://auth/callback'
+
+// Email links open in the system browser. On the desktop they must lead back
+// into the application, which the installer registers for quicknotes://.
 export const getRedirectUrl = () => {
+  if (window.quicknotesDesktop?.isDesktop) return DESKTOP_AUTH_CALLBACK
   return new URL(import.meta.env.BASE_URL || '/', window.location.origin).href
 }
 

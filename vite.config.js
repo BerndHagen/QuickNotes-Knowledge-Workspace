@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
+// Clients compare the newest migration they were built with against
+// public.quicknotes_schema_version() before synchronizing.
+import { latestSchemaVersion } from './scripts/schema-version.mjs'
+
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 const repositoryName = 'QuickNotes-Knowledge-Workspace'
 
@@ -69,14 +73,37 @@ function deploymentAssetsPlugin(basePath) {
   }
 }
 
+// Vite inlines VITE_* values into the public bundle. A secret Supabase key
+// there would hand every visitor a key that bypasses Row Level Security, so
+// such a build is refused outright instead of being caught at run time.
+function assertNoSecretBackendKey(env) {
+  for (const name of ['VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_ANON_KEY']) {
+    const value = env[name]?.trim()
+    if (!value) continue
+    let role = ''
+    try {
+      role = JSON.parse(Buffer.from(value.split('.')[1] || '', 'base64url').toString('utf8')).role || ''
+    } catch {
+      role = ''
+    }
+    if (value.startsWith('sb_secret_') || role === 'service_role') {
+      throw new Error(`${name} holds a secret Supabase key. Only the publishable or anon key may be built into QuickNotes.`)
+    }
+  }
+}
+
 export default defineConfig(configEnvironment => {
   const env = loadEnv(configEnvironment.mode, projectRoot, 'VITE_BASE_PATH')
+  assertNoSecretBackendKey(loadEnv(configEnvironment.mode, projectRoot, 'VITE_SUPABASE_'))
   const base = normalizeBasePath(
     env.VITE_BASE_PATH || defaultBasePath(configEnvironment),
   )
 
   return {
     base,
+    define: {
+      __QUICKNOTES_SCHEMA_VERSION__: JSON.stringify(latestSchemaVersion()),
+    },
     plugins: [react(), deploymentAssetsPlugin(base)],
     resolve: {
       alias: {

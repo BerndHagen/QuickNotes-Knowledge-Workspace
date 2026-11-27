@@ -7,6 +7,7 @@ const backendHarness = vi.hoisted(() => ({
   signOutError: null,
   signOutThrows: null,
   failAfterWrite: false,
+  schema: { state: 'current', syncAllowed: true },
   tables: {
     folders: [],
     tags: [],
@@ -103,6 +104,7 @@ vi.mock('../lib/backend', () => {
       from: vi.fn(createQuery),
     },
     isBackendConfigured: () => true,
+    getBackendSchemaStatus: vi.fn(async () => backendHarness.schema),
     getSharedNotes: vi.fn(async () => []),
     getPendingShares: vi.fn(async () => []),
   }
@@ -203,6 +205,7 @@ describe('cloud synchronization reconciliation', () => {
     backendHarness.signOutError = null
     backendHarness.signOutThrows = null
     backendHarness.failAfterWrite = false
+    backendHarness.schema = { state: 'current', syncAllowed: true }
     backendHarness.tables.folders = []
     backendHarness.tables.tags = []
     backendHarness.tables.notes = []
@@ -212,6 +215,20 @@ describe('cloud synchronization reconciliation', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
     resetStore()
     useUIStore.setState({ showSyncNotifications: false })
+  })
+
+  it('never writes to a database older than this client and keeps local changes queued', async () => {
+    backendHarness.schema = { state: 'outdated', remoteVersion: '20260101000000', syncAllowed: false }
+    const pending = localNote({ syncStatus: SyncStatus.PENDING })
+    resetStore({ notes: [pending] })
+    await addToSyncQueue('notes', 'update', pending)
+
+    expect(await useNotesStore.getState().syncWithBackend()).toBe(false)
+
+    expect(backendHarness.calls).toEqual([])
+    expect(useNotesStore.getState().lastSyncError).toMatch(/needs an update/)
+    expect(useNotesStore.getState().backendSchema).toMatchObject({ state: 'outdated' })
+    expect(await getPendingSyncItems()).toHaveLength(1)
   })
 
   afterEach(async () => {

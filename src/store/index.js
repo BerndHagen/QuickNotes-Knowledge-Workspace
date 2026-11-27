@@ -589,6 +589,8 @@ export const useNotesStore = create(
       isSyncing: false,
       lastSyncTime: null,
       lastSyncError: null,
+      // Connected database's schema status (see lib/backendSchema); not persisted.
+      backendSchema: null,
       isOnline: navigator.onLine,
       user: null,
       isAuthChecked: false,

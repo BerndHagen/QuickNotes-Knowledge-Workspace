@@ -24,7 +24,8 @@ export const getAuthErrorMessage = (error, fallback = 'Something went wrong. Ple
     over_email_send_rate_limit:
       'Email delivery is temporarily rate-limited. Wait a few minutes and try again.',
     over_request_rate_limit: 'Too many attempts. Wait a few minutes and try again.',
-    signup_disabled: 'New account registration is currently unavailable.',
+    // Personal sync projects close public sign-up; the owner creates accounts.
+    signup_disabled: 'This sync project does not accept new accounts. Sign in, or ask its owner to create one for you.',
     user_already_exists: 'An account already exists for this email.',
     weak_password: `Use a stronger password with at least ${MIN_PASSWORD_LENGTH} characters.`,
   }

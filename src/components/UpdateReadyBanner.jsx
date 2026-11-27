@@ -7,6 +7,7 @@ export default function UpdateReadyBanner({ ready }) {
   const persistWorkspace = useNotesStore((state) => state.persistWorkspace)
 
   if (!ready) return null
+  const desktop = ready?.desktop === true
 
   const activate = async () => {
     if (activating) return
@@ -21,7 +22,11 @@ export default function UpdateReadyBanner({ ready }) {
 
   return (
     <div role="status" className="qn-update-banner flex shrink-0 items-center gap-2 border-b border-subtle bg-surface-sunken px-3 py-2 text-ui-sm text-content">
-      <span className="qn-update-message mr-auto min-w-0">A new QuickNotes build is ready. It will not reload until you choose to update.</span>
+      <span className="qn-update-message mr-auto min-w-0">
+        {desktop
+          ? `QuickNotes ${ready.version} is ready. It installs when you restart; until then nothing changes.`
+          : 'A new QuickNotes build is ready. It will not reload until you choose to update.'}
+      </span>
       <button
         type="button"
         disabled={activating}
@@ -30,7 +35,7 @@ export default function UpdateReadyBanner({ ready }) {
         onClick={() => void activate()}
       >
         <RefreshCw className={`h-3.5 w-3.5 ${activating ? 'animate-spin' : ''}`} aria-hidden="true" />
-        {activating ? 'Preparing update…' : 'Update and reload'}
+        {activating ? 'Preparing update…' : desktop ? 'Restart to update' : 'Update and reload'}
       </button>
     </div>
   )

@@ -154,6 +154,7 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
+      "supabase/migrations/*.sql",
       "package.json",
       "!node_modules/**/*"
     ],
@@ -176,6 +177,14 @@
       "deleteAppDataOnUninstall": false,
       "shortcutName": "QuickNotes",
       "uninstallDisplayName": "QuickNotes"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "BerndHagen",
+        "repo": "QuickNotes-Knowledge-Workspace",
+        "releaseType": "release"
+      }
+    ]
   }
 }

@@ -32,6 +32,7 @@ import {
   HardDrive
 } from 'lucide-react'
 import { useUIStore, useNotesStore, useThemeStore } from '../store'
+import SyncProjectPanel from './settings/SyncProjectPanel'
 import { getWorkspaceNoteVersionBackupData } from '../lib/db'
 import {
   backend,
@@ -1287,6 +1288,7 @@ export default function SettingsModal() {
                     {t('settings.syncNow')}
                   </Button>
                 </div>
+                <SyncProjectPanel />
                 <div className="divide-y divide-[var(--qn-border-subtle)] border-y border-subtle">
                   <h4 className="text-sm font-medium text-content">
                     {t('settings.syncSettings', 'Sync Settings')}

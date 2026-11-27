@@ -3,6 +3,15 @@ import path from 'node:path'
 import { app, BrowserWindow, ipcMain, Menu, protocol, screen, session, shell } from 'electron'
 
 import { APP_HOST, APP_ORIGIN, APP_SCHEME, appSchemePrivileges, createAppProtocolHandler } from './app-protocol.js'
+import { loadMigrations } from './migrations.js'
+import {
+  applyMigrations,
+  createManagementClient,
+  listSetupTargets,
+  provisionProject,
+  ProvisioningError,
+} from './provisioning.js'
+import { startUpdater } from './updater.js'
 import { loadWindowState, saveWindowState, WINDOW_MIN_SIZE } from './window-state.js'
 
 const DEEP_LINK_SCHEME = 'quicknotes'
@@ -14,6 +23,7 @@ const WINDOW_BACKGROUND = '#162327'
 const here = __dirname
 const rendererRoot = path.join(here, '..', 'dist')
 const preloadPath = path.join(here, 'preload.cjs')
+const migrationsDirectory = path.join(here, '..', 'supabase', 'migrations')
 
 protocol.registerSchemesAsPrivileged([appSchemePrivileges])
 
@@ -179,10 +189,86 @@ function createMainWindow() {
   void mainWindow.loadURL(`${APP_ORIGIN}/`)
 }
 
+const isString = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max
+
+function readAccount(account) {
+  if (account === null) return null
+  if (!account || !isString(account.email, 254) || !/^\S+@\S+\.\S+$/.test(account.email)) {
+    throw new ProvisioningError('account_invalid', 'Enter a valid email address.')
+  }
+  if (!isString(account.password, 72) || account.password.length < 8) {
+    throw new ProvisioningError('account_invalid', 'Choose a password of at least 8 characters.')
+  }
+  if (account.username !== undefined && account.username !== '' && !isString(account.username, 32)) {
+    throw new ProvisioningError('account_invalid', 'The username is too long.')
+  }
+  return { email: account.email.trim(), password: account.password, username: account.username || '' }
+}
+
+function readTarget(target) {
+  if (target && /^[a-z0-9]{20}$/.test(target.ref || '')) return { ref: target.ref }
+  if (target?.create && isString(target.create.organization, 64)) {
+    return {
+      create: {
+        organization: target.create.organization,
+        name: isString(target.create.name, 64) ? target.create.name : 'QuickNotes',
+        regionGroup: ['emea', 'americas', 'apac'].includes(target.create.regionGroup) ? target.create.regionGroup : 'emea',
+      },
+    }
+  }
+  throw new ProvisioningError('target_invalid', 'Choose a Supabase project to set up.')
+}
+
+/**
+ * Requests are accepted only from the bundled workspace, and failures cross
+ * the boundary as plain `{ error: { code, message } }` objects so no stack,
+ * token or request detail is ever exposed to the page.
+ */
+function handleSetup(channel, run) {
+  ipcMain.handle(channel, async (event, payload) => {
+    if (!isAppUrl(event.senderFrame?.url || '')) return { error: { code: 'forbidden', message: 'Not allowed.' } }
+    try {
+      return { result: await run(payload ?? {}, event) }
+    } catch (error) {
+      const known = error instanceof ProvisioningError
+      return {
+        error: {
+          code: known ? error.code : 'unexpected',
+          message: known ? error.message : 'Setup stopped unexpectedly. Nothing was saved on this device.',
+        },
+      }
+    }
+  })
+}
+
 function registerIpc() {
   ipcMain.handle('desktop:take-deep-links', (event) => {
     if (!isAppUrl(event.senderFrame?.url || '')) return []
     return pendingDeepLinks.splice(0, pendingDeepLinks.length)
+  })
+
+  handleSetup('setup:list-targets', ({ token }) => listSetupTargets(createManagementClient(token)))
+
+  handleSetup('setup:provision', ({ token, target, account }, event) =>
+    provisionProject({
+      client: createManagementClient(token),
+      target: readTarget(target),
+      account: readAccount(account),
+      migrations: loadMigrations(migrationsDirectory),
+      onProgress: (progress) => {
+        if (!event.sender.isDestroyed()) event.sender.send('setup:progress', progress)
+      },
+    }),
+  )
+
+  handleSetup('setup:update-database', async ({ token, ref }, event) => {
+    const target = readTarget({ ref })
+    const applied = await applyMigrations(createManagementClient(token), target.ref, loadMigrations(migrationsDirectory), {
+      onProgress: (progress) => {
+        if (!event.sender.isDestroyed()) event.sender.send('setup:progress', progress)
+      },
+    })
+    return { appliedVersions: applied }
   })
 }
 
@@ -206,6 +292,10 @@ if (!app.requestSingleInstanceLock()) {
     configureSession()
     registerIpc()
     createMainWindow()
+    startUpdater({
+      getWindow: () => mainWindow,
+      isAllowedSender: (event) => isAppUrl(event.senderFrame?.url || ''),
+    })
   })
 
   app.on('window-all-closed', () => {

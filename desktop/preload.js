@@ -15,6 +15,35 @@ contextBridge.exposeInMainWorld('quicknotesDesktop', Object.freeze({
   /** Returns and clears `quicknotes://` links received by the shell. */
   takeDeepLinks: () => ipcRenderer.invoke('desktop:take-deep-links'),
 
+  /**
+   * Cloud setup through the Supabase Management API, performed by the main
+   * process. Each call takes the access token for that call only; results are
+   * `{ result }` or `{ error: { code, message } }`.
+   */
+  setup: Object.freeze({
+    listTargets: (token) => ipcRenderer.invoke('setup:list-targets', { token }),
+    provision: (request) => ipcRenderer.invoke('setup:provision', request),
+    updateDatabase: (request) => ipcRenderer.invoke('setup:update-database', request),
+    onProgress: (listener) => {
+      if (typeof listener !== 'function') return () => {}
+      const handler = (_event, progress) => listener(progress)
+      ipcRenderer.on('setup:progress', handler)
+      return () => ipcRenderer.removeListener('setup:progress', handler)
+    },
+  }),
+
+  /** Application updates: a downloaded update installs on `installUpdate()`. */
+  updates: Object.freeze({
+    getState: () => ipcRenderer.invoke('desktop:update-state'),
+    installUpdate: () => ipcRenderer.invoke('desktop:install-update'),
+    onReady: (listener) => {
+      if (typeof listener !== 'function') return () => {}
+      const handler = (_event, update) => listener(update)
+      ipcRenderer.on('desktop:update-ready', handler)
+      return () => ipcRenderer.removeListener('desktop:update-ready', handler)
+    },
+  }),
+
   /** Calls `listener` whenever a new deep link is waiting; returns an unsubscribe. */
   onDeepLinkAvailable: (listener) => {
     if (typeof listener !== 'function') return () => {}

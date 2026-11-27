@@ -55,7 +55,7 @@ export default [
   },
   {
     // Electron main and preload processes, and the script that bundles them.
-    files: ['desktop/**/*.js', 'scripts/build-desktop.mjs'],
+    files: ['desktop/**/*.js', 'scripts/build-desktop.mjs', 'scripts/schema-version.mjs'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

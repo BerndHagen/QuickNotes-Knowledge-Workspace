@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Cloud,
   Eye,
   EyeOff,
   HardDrive,
@@ -14,7 +15,8 @@ import {
   User,
   WifiOff,
 } from 'lucide-react'
-import { backend, getRedirectUrl, isBackendConfigured, usernameIsAvailable } from '../lib/backend'
+import { backend, getActiveBackend, getRedirectUrl, isBackendConfigured, usernameIsAvailable } from '../lib/backend'
+import { disconnectBackend, isDesktopApp } from '../lib/cloudConnection'
 import {
   getAuthErrorMessage,
   MIN_PASSWORD_LENGTH,
@@ -23,6 +25,8 @@ import {
 import { createLocalUser, endLocalSession, startLocalSession } from '../lib/localSession'
 import { normalizeUsername, validateUsername } from '../lib/usernames'
 import { BrandLogo, Checkbox, buttonClasses } from './ui'
+import { AuthField, SubmitButton } from './auth/AuthFormControls'
+import { ConnectProject, SetupWizard, SyncOptions } from './auth/CloudSetup'
 import { useNotesStore, useUIStore } from '../store'
 
 const FEATURE_POINTS = [
@@ -112,58 +116,6 @@ function WorkspacePreview() {
         <span><b>Canvas</b><small>Spatial thinking</small></span>
       </div>
     </div>
-  )
-}
-
-function AuthField({ id, label, icon: Icon, error, trailing, className = '', ...inputProps }) {
-  return (
-    <div className={className}>
-      <label htmlFor={id} className="mb-1.5 block text-ui-sm font-semibold text-content-muted">
-        {label}
-      </label>
-      <div className="group relative">
-        <Icon
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-content-subtle transition-colors group-focus-within:text-accent-text"
-          aria-hidden="true"
-        />
-        <input
-          id={id}
-          aria-invalid={!!error}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className="h-11 w-full rounded-[10px] border border-strong bg-surface-raised pl-10 pr-3 text-ui-lg text-content shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-content-subtle focus:border-accent focus:ring-2 focus:ring-[var(--qn-accent-soft)] aria-[invalid=true]:border-danger"
-          {...inputProps}
-        />
-        {trailing}
-      </div>
-      {error && (
-        <p id={`${id}-error`} role="alert" className="mt-1.5 text-ui-sm text-danger-text">
-          {error}
-        </p>
-      )}
-    </div>
-  )
-}
-
-function SubmitButton({ loading, children }) {
-  return (
-    <button
-      type="submit"
-      disabled={loading}
-      aria-busy={loading}
-      className={buttonClasses({ variant: 'primary' }) + ' w-full'}
-    >
-      {loading ? (
-        <>
-          <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-          <span>{children}&hellip;</span>
-        </>
-      ) : (
-        <>
-          {children}
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </>
-      )}
-    </button>
   )
 }
 
@@ -320,6 +272,27 @@ export default function AuthScreen() {
     }
   }
 
+  // A project connected on this device (not one built into the deployment)
+  // can be changed or disconnected from the sign-in screen.
+  const connectedBackend = getActiveBackend()
+  const renderConnectedProject = () => {
+    if (connectedBackend?.source !== 'device') return null
+    return (
+      <p className="mt-5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-ui-sm text-content-subtle">
+        <span className="truncate" title={connectedBackend.url}>
+          Sync project: {new URL(connectedBackend.url).host}
+        </span>
+        <button
+          type="button"
+          onClick={() => void disconnectBackend({ client: backend, url: connectedBackend.url })}
+          className="font-semibold text-accent-text hover:text-accent-hover"
+        >
+          Change project
+        </button>
+      </p>
+    )
+  }
+
   const renderModeTabs = () => {
     if (!cloudEnabled || !['login', 'register'].includes(mode)) return null
     return (
@@ -360,8 +333,8 @@ export default function AuthScreen() {
         {notes.length > 0 ? 'Welcome back to your notes.' : 'Start writing without an account.'}
       </h1>
       <p className="mt-3 text-ui-lg leading-6 text-content-muted">
-        Everything is stored privately in this browser. QuickNotes works offline and does not
-        require a subscription or a cloud account.
+        Everything is stored privately on this {isDesktopApp() ? 'computer' : 'device'}. QuickNotes works
+        offline and does not require a subscription or a cloud account.
       </p>
 
       {errors.form && (
@@ -403,7 +376,7 @@ export default function AuthScreen() {
         )}
       </button>
 
-      {cloudEnabled && (
+      {cloudEnabled ? (
         <button
           type="button"
           onClick={() => changeMode('login')}
@@ -411,6 +384,15 @@ export default function AuthScreen() {
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to cloud sign in
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => changeMode('sync')}
+          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-strong bg-surface-raised text-ui-md font-semibold text-content shadow-xs hover:bg-surface-hover"
+        >
+          <Cloud className="h-4 w-4 text-accent-text" aria-hidden="true" />
+          Sync across devices
         </button>
       )}
     </div>
@@ -493,6 +475,7 @@ export default function AuthScreen() {
         <HardDrive className="h-4 w-4 text-accent-text" aria-hidden="true" />
         Use a private local workspace
       </button>
+      {renderConnectedProject()}
     </div>
   )
 
@@ -752,6 +735,9 @@ export default function AuthScreen() {
               {mode === 'register' && renderRegister()}
               {mode === 'forgot' && renderForgot()}
               {mode === 'confirmation' && renderConfirmation()}
+              {mode === 'sync' && <SyncOptions onChoose={changeMode} onBack={() => changeMode('local')} />}
+              {mode === 'connect' && <ConnectProject onBack={() => changeMode('sync')} onSetUp={() => changeMode('setup')} />}
+              {mode === 'setup' && <SetupWizard onBack={() => changeMode('sync')} />}
             </div>
           </div>
 

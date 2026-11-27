@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -7,6 +8,8 @@ import AuthScreen from './components/AuthScreen'
 import { useNotesStore, useUIStore } from './store'
 import { onConnectionChange } from './lib/utils'
 import { backend, isBackendConfigured } from './lib/backend'
+import { listenForDesktopAuthLinks } from './lib/desktopAuthLinks'
+import { bridgeDesktopUpdates } from './lib/desktopUpdates'
 import { createLocalUser, hasLocalSession, subscribeToLocalSession } from './lib/localSession'
 import { useCommentMentions, useShareInvitations } from './lib/useCollaboration'
 import { useAppShortcuts } from './lib/shortcuts'
@@ -245,9 +248,14 @@ export default function App() {
   }), [activateLocalUser, deactivateWorkspace])
 
   useEffect(() => {
-    const ready = () => setUpdateReady(true)
+    const ready = (event) => setUpdateReady(event.detail || true)
     window.addEventListener('quicknotes:update-ready', ready)
-    return () => window.removeEventListener('quicknotes:update-ready', ready)
+    // The desktop updater feeds the same card as the web service worker.
+    const stopDesktopUpdates = bridgeDesktopUpdates()
+    return () => {
+      window.removeEventListener('quicknotes:update-ready', ready)
+      stopDesktopUpdates()
+    }
   }, [])
 
   useEffect(() => {
@@ -388,9 +396,16 @@ export default function App() {
       }
     })
 
+    // Password-reset and email-change links reach the desktop app as
+    // quicknotes:// URLs; completing them raises the same auth events.
+    const stopDesktopAuthLinks = listenForDesktopAuthLinks(backend, {
+      onError: (message) => toast.error(message || 'This sign-in link could not be used. Request a new one.'),
+    })
+
     return () => {
       disposed = true
       subscription?.unsubscribe()
+      stopDesktopAuthLinks()
     }
   }, [activateCloudUser, activateLocalUser, deactivateWorkspace, setIsAuthChecked])
 
