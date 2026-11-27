@@ -12,9 +12,11 @@ export function bridgeDesktopUpdates() {
     if (!update?.version) return
     window.dispatchEvent(new CustomEvent('quicknotes:update-ready', { detail: { desktop: true, version: update.version } }))
   }
-  const install = () => void updates.installUpdate()
+  const install = () => void updates.installUpdate().catch(() => {})
 
-  void updates.getState().then((state) => announce(state?.readyVersion ? { version: state.readyVersion } : null))
+  updates.getState()
+    .then((state) => announce(state?.readyVersion ? { version: state.readyVersion } : null))
+    .catch(() => {})
   const stop = updates.onReady(announce)
   window.addEventListener('quicknotes:activate-update', install)
   return () => {

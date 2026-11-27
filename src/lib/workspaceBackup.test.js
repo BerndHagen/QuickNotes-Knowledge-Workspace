@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { APP_VERSION } from './appVersion'
 import {
   createWorkspaceArchive,
   createWorkspaceBackup,
@@ -51,7 +52,7 @@ describe('workspace backups', () => {
     expect(backup.folders[0]).not.toHaveProperty('syncStatus')
     expect(backup.manifest).toMatchObject({
       application: 'QuickNotes',
-      applicationVersion: '3.1.0',
+      applicationVersion: APP_VERSION,
       counts: expect.objectContaining({ notes: 1, folders: 1, tags: 1 }),
     })
   })

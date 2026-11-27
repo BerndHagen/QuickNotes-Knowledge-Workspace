@@ -21,12 +21,14 @@ import {
 import { normalizeTaskSource } from './taskSources'
 import { normalizeReminder } from './reminders'
 import { checksumBlob } from './resources/checksum'
+import { APP_VERSION } from './appVersion'
 
 export const WORKSPACE_BACKUP_FORMAT = 'quicknotes-workspace-backup'
 export const WORKSPACE_BACKUP_VERSION = 6
 export const WORKSPACE_ARCHIVE_MIME_TYPE = 'application/vnd.quicknotes.archive'
 export const WORKSPACE_ARCHIVE_EXTENSION = 'qnotes'
-export const QUICKNOTES_APPLICATION_VERSION = '3.1.0'
+// One version source: backups record the application version that wrote them.
+export const QUICKNOTES_APPLICATION_VERSION = APP_VERSION
 
 const ARCHIVE_MAGIC = 'QNARCH01'
 const ARCHIVE_PREFIX_BYTES = 12

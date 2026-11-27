@@ -1,7 +1,7 @@
 {
   "name": "quicknotes",
   "private": true,
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "A local-first writing, planning, ink, and knowledge workspace with optional cloud sync.",
   "author": "Bernd Hagen",
   "homepage": "https://github.com/BerndHagen/QuickNotes-Knowledge-Workspace",

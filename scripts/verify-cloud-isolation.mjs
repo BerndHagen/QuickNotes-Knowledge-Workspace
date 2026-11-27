@@ -7,8 +7,8 @@
 //   QN_A_EMAIL=... QN_A_PASSWORD=... QN_B_EMAIL=... QN_B_PASSWORD=...
 //   node scripts/verify-cloud-isolation.mjs
 //
-// Account A creates a folder, tag, note, version and an image resource with
-// its stored file. Account B and an anonymous client then try every direct
+// Account A creates a folder, tag, note and a PDF resource with its stored
+// file. Account B and an anonymous client then try every direct
 // route to them: reads, filtered reads by id, updates, deletes, inserts
 // impersonating A, storage reads, listings, overwrites and removals, and the
 // sharing RPCs. A then shares the note read-only with B: B must see exactly
@@ -53,10 +53,18 @@ if (a.userId === b.userId) throw new Error('QN_A and QN_B must be different acco
 const now = new Date().toISOString()
 const ids = { folder: randomUUID(), note: randomUUID(), resource: randomUUID() }
 const storagePath = `${a.userId}/${ids.resource}`
-const png = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-  'base64',
-)
+// Stored files are PDFs and audio (images live inline in their row), so the
+// fixture is a minimal one-page PDF, stored the way the application does.
+const pdf = Buffer.from([
+  '%PDF-1.4',
+  '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj',
+  '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
+  '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 72 72]>>endobj',
+  'trailer<</Root 1 0 R>>',
+  '%%EOF',
+].join(String.fromCharCode(10)) + String.fromCharCode(10))
+const pdfBlob = () => new Blob([pdf], { type: 'application/pdf' })
+const upload = (storage, path, options) => storage.upload(path, pdfBlob(), { contentType: 'application/pdf', ...options })
 
 try {
   // ---- Account A's private workspace -------------------------------------
@@ -70,17 +78,20 @@ try {
   check('A can create its own folder, tag and note', created.every(result => !result.error && result.data?.length === 1),
     created.map(result => result.error?.message).filter(Boolean).join('; '))
 
-  const upload = await a.supabase.storage.from('quicknotes-resources')
-    .upload(storagePath, new Blob([png], { type: 'image/png' }), { contentType: 'image/png', upsert: false })
+  const stored = await upload(a.supabase.storage.from('quicknotes-resources'), storagePath, { upsert: false })
   const resource = await a.supabase.from('resources').insert({
-    id: ids.resource, user_id: a.userId, kind: 'image', mime_type: 'image/png', name: 'pixel.png',
-    byte_size: png.length, data: null, schema_version: 1, file_name: 'pixel.png', checksum: '',
-    storage_path: storagePath, created_at: now, updated_at: now,
+    id: ids.resource, user_id: a.userId, kind: 'pdf', mime_type: 'application/pdf', name: 'private.pdf',
+    byte_size: pdf.length, data: null, schema_version: 1, file_name: 'private.pdf', checksum: '',
+    page_count: 1, storage_path: storagePath, created_at: now, updated_at: now,
   }).select()
-  check('A can store a private image', !upload.error && !resource.error,
-    [upload.error?.message, resource.error?.message].filter(Boolean).join('; '))
+  check('A can store a private file', !stored.error && !resource.error,
+    [stored.error?.message, resource.error?.message].filter(Boolean).join('; '))
   const ownDownload = await a.supabase.storage.from('quicknotes-resources').download(storagePath)
-  check('A can read its own image back', !ownDownload.error && ownDownload.data?.size === png.length, ownDownload.error?.message)
+  // Without A's file in place, every denial below would prove nothing.
+  if (ownDownload.error || ownDownload.data?.size !== pdf.length) {
+    throw new Error(`Fixture invalid: A cannot read its own file (${ownDownload.error?.message || 'size mismatch'})`)
+  }
+  check('A can read its own file back', true)
 
   // ---- Account B and an anonymous visitor ---------------------------------
   for (const [label, supabase] of [['B', b.supabase], ['Anonymous', anon]]) {
@@ -102,15 +113,15 @@ try {
       denied(await supabase.from('folders').insert({ id: randomUUID(), user_id: a.userId, name: 'forged' }).select()))
 
     const storage = supabase.storage.from('quicknotes-resources')
-    check(`${label} cannot download A's image`, Boolean((await storage.download(storagePath)).error))
+    check(`${label} cannot download A's file`, Boolean((await storage.download(storagePath)).error))
     const listing = await storage.list(a.userId)
     check(`${label} cannot list A's files`, Boolean(listing.error) || (listing.data || []).length === 0)
-    const overwrite = await storage.upload(storagePath, new Blob([png], { type: 'image/png' }), { contentType: 'image/png', upsert: true })
-    check(`${label} cannot overwrite A's image`, Boolean(overwrite.error))
-    const intruder = await storage.upload(`${a.userId}/${randomUUID()}`, new Blob([png], { type: 'image/png' }), { contentType: 'image/png' })
+    const overwrite = await upload(storage, storagePath, { upsert: true })
+    check(`${label} cannot overwrite A's file`, Boolean(overwrite.error))
+    const intruder = await upload(storage, `${a.userId}/${randomUUID()}`)
     check(`${label} cannot place files in A's folder`, Boolean(intruder.error))
     const removal = await storage.remove([storagePath])
-    check(`${label} cannot delete A's image`, Boolean(removal.error) || (removal.data || []).length === 0)
+    check(`${label} cannot delete A's file`, Boolean(removal.error) || (removal.data || []).length === 0)
 
     const shared = await supabase.rpc('get_shared_notes')
     check(`${label} gets no shared notes it was not given`,
@@ -159,7 +170,7 @@ try {
   const intact = await a.supabase.from('notes').select('title, user_id').eq('id', ids.note).single()
   check(`A's note is unchanged after every attempt`, intact.data?.title === 'Private to A' && intact.data?.user_id === a.userId)
   const fileIntact = await a.supabase.storage.from('quicknotes-resources').download(storagePath)
-  check(`A's image is unchanged after every attempt`, !fileIntact.error && fileIntact.data?.size === png.length)
+  check(`A's file is unchanged after every attempt`, !fileIntact.error && fileIntact.data?.size === pdf.length)
 } finally {
   await a.supabase.storage.from('quicknotes-resources').remove([storagePath])
   await a.supabase.from('resources').delete().eq('id', ids.resource)

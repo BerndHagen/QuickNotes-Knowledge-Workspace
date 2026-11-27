@@ -40,10 +40,12 @@ test.describe('workspace', () => {
     await accountButton.click()
     await page.getByRole('menuitem', { name: /close workspace/i }).click()
 
+    // A cloud-capable build shows sign-in first; a local-only build (such as
+    // the public site) returns straight to the local workspace panel.
     const localEntry = page.getByRole('button', { name: /use a private local workspace/i })
-    await expect(localEntry).toBeVisible()
-    await localEntry.click()
     const continueButton = page.getByRole('button', { name: /continue to my workspace/i })
+    await expect(localEntry.or(continueButton)).toBeVisible()
+    if (await localEntry.isVisible().catch(() => false)) await localEntry.click()
     await expect(continueButton).toBeVisible()
     await continueButton.click()
 
