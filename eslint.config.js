@@ -10,6 +10,8 @@ export default [
   {
     ignores: [
       'dist/**',
+      'dist-electron/**',
+      'release/**',
       'node_modules/**',
       '.scratch/**',
       '.agents/**',
@@ -52,7 +54,16 @@ export default [
     },
   },
   {
-    files: ['*.config.js', 'e2e/**/*.js'],
+    // Electron main and preload processes, and the script that bundles them.
+    files: ['desktop/**/*.js', 'scripts/build-desktop.mjs'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
+    },
+  },
+  {
+    files: ['*.config.js', 'e2e/**/*.js', 'e2e-desktop/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

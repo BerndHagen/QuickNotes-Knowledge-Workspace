@@ -4,6 +4,8 @@ node_modules/
 # Build output
 dist/
 build/
+# Installer resources (NSIS script) are source, not build output.
+!desktop/build/
 
 # Environment files
 .env
@@ -43,3 +45,7 @@ playwright-report/
 coverage/
 .agents/
 supabase/.temp/
+
+# Desktop build output
+dist-electron/
+release/
