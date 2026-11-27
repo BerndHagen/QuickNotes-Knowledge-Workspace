@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { BubbleMenu } from '@tiptap/react/menus'
+import EditorBubbleMenu from './EditorBubbleMenu'
 import {
   Columns,
   Rows,
@@ -334,6 +334,10 @@ function DropdownMenu({ isOpen, anchorRef, children }) {
     document.body
   )
 }
+// Module-level so its identity is stable: TipTap re-dispatches menu options
+// whenever `shouldShow` changes.
+const shouldShowTableMenu = ({ editor }) => editor.isActive('table')
+
 export default function TableBubbleMenu({ editor }) {
   const { t } = useTranslation()
   const [showCellColorPicker, setShowCellColorPicker] = useState(false)
@@ -427,18 +431,10 @@ export default function TableBubbleMenu({ editor }) {
   }
 
   return (
-    <BubbleMenu
+    <EditorBubbleMenu
       editor={editor}
       pluginKey="tableBubbleMenu"
-      tippyOptions={{
-        duration: 100,
-        placement: 'top',
-        offset: [0, 8],
-        aria: { expanded: false, content: 'describedby' },
-      }}
-      shouldShow={({ editor }) => {
-        return editor.isActive('table')
-      }}
+      shouldShow={shouldShowTableMenu}
       className="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 overflow-x-auto rounded-card border border-strong bg-surface-raised p-1.5 shadow-md"
     >
       <div
@@ -662,6 +658,6 @@ export default function TableBubbleMenu({ editor }) {
           <Trash2 className="w-4 h-4 text-red-500" />
         </MenuButton>
       </div>
-    </BubbleMenu>
+    </EditorBubbleMenu>
   )
 }

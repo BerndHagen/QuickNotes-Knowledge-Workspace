@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useCallback, useMemo, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useEditor, EditorContent } from '@tiptap/react'
-import { BubbleMenu } from '@tiptap/react/menus'
+import EditorBubbleMenu from './EditorBubbleMenu'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import Highlight from '@tiptap/extension-highlight'
@@ -957,17 +957,9 @@ export default function RichTextEditor({
         </div>
       )}
       
-      {!readOnly && <BubbleMenu
-        editor={editor} 
-        tippyOptions={{ duration: 100, aria: { expanded: false, content: 'describedby' } }}
-        shouldShow={({ editor, state }) => {
-          const { selection } = state
-          const isImageSelected = selection.$from.parent.type.name === 'resizableImage' || 
-                                   editor.isActive('resizableImage')
-          if (isImageSelected) return false
-          
-          return !selection.empty
-        }}
+      {!readOnly && <EditorBubbleMenu
+        editor={editor}
+        shouldShow={shouldShowFormattingMenu}
         className="flex items-center gap-0.5 rounded-card border border-strong bg-surface-raised p-1 shadow-md"
       >
         <BubbleButton label="Bold" onClick={() => editor.chain().focus().toggleBold().run()} isActive={editor.isActive('bold')}>
@@ -991,7 +983,7 @@ export default function RichTextEditor({
           }} isActive={editor.isActive('link')}>
           <LinkIcon className="w-4 h-4" />
         </BubbleButton>
-      </BubbleMenu>}
+      </EditorBubbleMenu>}
 
       {!readOnly && <TableBubbleMenu editor={editor} />}
 
@@ -1124,6 +1116,16 @@ export default function RichTextEditor({
       </Menu>
     </div>
   )
+}
+
+// Module-level so its identity is stable: TipTap re-dispatches menu options
+// whenever `shouldShow` changes.
+function shouldShowFormattingMenu({ editor, state }) {
+  const { selection } = state
+  const isImageSelected = selection.$from.parent.type.name === 'resizableImage' ||
+    editor.isActive('resizableImage')
+  if (isImageSelected) return false
+  return !selection.empty
 }
 
 function BubbleButton({ onClick, isActive, children, label }) {
