@@ -43,21 +43,10 @@ jobs:
       - name: Run unit tests
         run: npm test
         
-      - name: Verify environment
-        run: |
-          if [ -n "$VITE_SUPABASE_URL" ]; then echo "VITE_SUPABASE_URL is set"; else echo "WARNING: VITE_SUPABASE_URL is NOT set"; fi
-          if [ -n "$VITE_SUPABASE_ANON_KEY" ]; then echo "VITE_SUPABASE_ANON_KEY is set"; else echo "WARNING: VITE_SUPABASE_ANON_KEY is NOT set"; fi
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-
+      # The public site is local-first and has no built-in backend: visitors
+      # who want sync connect their own Supabase project from the app.
       - name: Build
         run: npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
           
       - name: Setup Pages
         uses: actions/configure-pages@v4

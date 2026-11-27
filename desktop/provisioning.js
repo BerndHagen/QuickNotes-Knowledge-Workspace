@@ -259,6 +259,24 @@ async function createOwnerAccount({ url, secret, account, request }) {
 
 const generateDatabasePassword = () => randomBytes(24).toString('base64url')
 
+// Supabase counts free projects per owner/admin across all of their
+// organizations, so the limit can block an organization that looks empty.
+async function createProjectOrExplain(client, body) {
+  try {
+    return await client.createProject(body)
+  } catch (error) {
+    if (error instanceof ProvisioningError && /maximum limits|free projects|project limit/i.test(error.message)) {
+      throw new ProvisioningError(
+        'project_limit',
+        'Supabase allows two active free projects per person, counted across every organization they own or administer. ' +
+          'Choose an existing project, or pause or delete one in Supabase. Supabase said: ' + error.message,
+        { status: error.status },
+      )
+    }
+    throw error
+  }
+}
+
 /**
  * The complete setup. `target` is `{ ref }` for an existing project or
  * `{ create: { organization, name } }` for a new one; `account` is the owner's
@@ -268,7 +286,7 @@ export async function provisionProject({ client, target, account, migrations, re
   let ref = target?.ref
   if (!ref && target?.create) {
     onProgress?.({ step: 'creating', message: 'Creating your Supabase project…' })
-    const project = await client.createProject({
+    const project = await createProjectOrExplain(client, {
       name: String(target.create.name || 'QuickNotes').slice(0, 64),
       organization_slug: target.create.organization,
       // Required by Supabase; QuickNotes never connects with it. The user

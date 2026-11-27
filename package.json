@@ -24,7 +24,9 @@
     "validate:release-notes": "node scripts/validate-release-notes.mjs",
     "desktop:build": "node scripts/build-desktop.mjs",
     "desktop:start": "npm run desktop:build && electron .",
-    "desktop:package": "npm run desktop:build && electron-builder --win --publish never"
+    "desktop:package": "npm run desktop:build && electron-builder --win --publish never",
+    "test:desktop": "playwright test -c playwright.desktop.config.js",
+    "verify:isolation": "node scripts/verify-cloud-isolation.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -260,7 +260,13 @@ export function SetupWizard({ onBack }) {
   const headingRef = useRef(null)
 
   useEffect(() => setup?.onProgress((entry) => setProgress(entry.message || '')), [setup])
+  const errorRef = useRef(null)
   useEffect(() => headingRef.current?.focus(), [step])
+  useEffect(() => {
+    if (!errors.target && !errors.form) return
+    errorRef.current?.scrollIntoView({ block: 'nearest' })
+    errorRef.current?.focus()
+  }, [errors.target, errors.form])
 
   // The token lives only in this component's memory and is dropped when the
   // wizard closes; it is never written to storage.
@@ -311,8 +317,10 @@ export function SetupWizard({ onBack }) {
       account: { email: account.email.trim(), password: account.password, username: normalizeUsername(account.username) },
     })
     if (response.error) {
-      setErrors({ form: response.error.message })
-      setStep('account')
+      // Return to the step the failure is about, so it can be acted on there.
+      const projectProblem = ['project_limit', 'target_invalid', 'unknown_schema', 'schema_conflict', 'forbidden', 'project_not_ready'].includes(response.error.code)
+      setErrors(projectProblem ? { target: response.error.message } : { form: response.error.message })
+      setStep(projectProblem ? 'target' : 'account')
       return
     }
     setToken('')
@@ -421,7 +429,7 @@ export function SetupWizard({ onBack }) {
                 Public sign-up will be turned off for “{selectedProject.name}”.
               </p>
             )}
-            {errors.target && <Notice>{errors.target}</Notice>}
+            {errors.target && <div ref={errorRef} tabIndex={-1} className="outline-none"><Notice>{errors.target}</Notice></div>}
             <div className="pt-4"><SubmitButton loading={false}>Continue</SubmitButton></div>
           </form>
         </>
@@ -448,7 +456,7 @@ export function SetupWizard({ onBack }) {
             <AuthField id="qn-setup-confirm" label="Confirm password" icon={Lock} type="password" value={account.confirm}
               onChange={(event) => setAccount(current => ({ ...current, confirm: event.target.value }))}
               autoComplete="new-password" error={errors.confirm} />
-            {errors.form && <Notice>{errors.form}</Notice>}
+            {errors.form && <div ref={errorRef} tabIndex={-1} className="outline-none"><Notice>{errors.form}</Notice></div>}
             <SubmitButton loading={false}>Set up QuickNotes</SubmitButton>
           </form>
         </>

@@ -15,15 +15,15 @@
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react" alt="React Version">&nbsp;&nbsp;
   <img src="https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite" alt="Vite Version">&nbsp;&nbsp;
   <img src="https://img.shields.io/badge/TailwindCSS-3-06B6D4?style=flat-square&logo=tailwindcss" alt="Tailwind CSS">&nbsp;&nbsp;
-  <img src="https://img.shields.io/badge/Platform-Web-9f9f9f?style=flat-square" alt="Platform">&nbsp;&nbsp;
+  <img src="https://img.shields.io/badge/Platform-Windows%20%C2%B7%20Web-9f9f9f?style=flat-square" alt="Platform">&nbsp;&nbsp;
   <img src="https://img.shields.io/badge/Status-Active-brightgreen?style=flat-square" alt="Status">
 </p>
 
-**QuickNotes** is a browser-based note and knowledge workspace built with React, TipTap, and a purpose-built spatial editor. Its core editing, organization, search, backup, and recovery workflows run locally in IndexedDB. A configured Supabase backend adds authentication, cross-device synchronization, private resource storage, sharing, comments, mentions, and Realtime refresh.
+**QuickNotes** is a note and knowledge workspace for Windows and the browser, built with React, TipTap, and a purpose-built spatial editor. Its core editing, organization, search, backup, and recovery workflows run locally on your device. Connecting your own free Supabase project adds an account, cross-device synchronization, private resource storage, sharing, comments, mentions, and Realtime refresh. Nobody else hosts or holds your notes.
 
 Documents provide a paginated rich-text workbench. Paper provides real pages, ink, shapes, annotations, and page management. Canvas provides an effectively infinite spatial surface. Purpose-built workspaces cover tasks, projects, meetings, journals, brainstorming, shopping, and weekly planning without making each workspace feel like a separate application.
 
-You can try QuickNotes [**here**](https://berndhagen.github.io/QuickNotes-Knowledge-Workspace/) — no account is required. A private local workspace keeps its data in the browser, while an account can synchronize supported data through a configured Supabase deployment.
+**[Download QuickNotes for Windows](https://github.com/BerndHagen/QuickNotes-Knowledge-Workspace/releases/latest)** and start writing; no account or setup is required. You can also [try it in the browser](https://berndhagen.github.io/QuickNotes-Knowledge-Workspace/), where notes stay in that browser.
 
 ## Key Features
 
@@ -58,9 +58,10 @@ Provider-backed generative AI, embeddings, semantic search, grounded Q&A, and im
 ## Table of Contents
 
 1. [Getting Started](#getting-started)
-   - [Prerequisites](#prerequisites)
-   - [Installation](#installation)
-   - [Production Build](#production-build)
+   - [Install on Windows](#install-on-windows)
+   - [Sync Across Devices](#sync-across-devices)
+   - [Updates](#updates)
+   - [Run from Source](#run-from-source)
 2. [Project Structure](#project-structure)
 3. [Architecture Overview](#architecture-overview)
 4. [Backend — Supabase Integration](#backend--supabase-integration)
@@ -94,6 +95,7 @@ Provider-backed generative AI, embeddings, semantic search, grounded Q&A, and im
     - [PWA Manifest](#pwa-manifest-publicmanifestjson)
     - [SPA Routing on GitHub Pages](#spa-routing-on-github-pages)
 12. [Database Schema](#database-schema)
+    - [Schema Version Contract](#schema-version-contract)
     - [Row Level Security](#row-level-security)
     - [Stored Procedures](#stored-procedures)
     - [Triggers](#triggers)
@@ -101,13 +103,14 @@ Provider-backed generative AI, embeddings, semantic search, grounded Q&A, and im
     - [GitHub Pages Deployment](#github-pages-deployment)
 14. [Environment Variables](#environment-variables)
     - [Setup](#setup)
+    - [Self-Hosting Without the Desktop App](#self-hosting-without-the-desktop-app)
     - [Production Auth Checklist](#production-auth-checklist)
 15. [Dependencies](#dependencies)
     - [Runtime](#runtime)
     - [Dev](#dev)
 16. [Build Instructions](#build-instructions)
     - [Development](#development)
-    - [Production Build](#production-build-1)
+    - [Production Build](#production-build)
     - [Linting](#linting)
     - [Testing](#testing)
 17. [Contributing](#contributing)
@@ -118,41 +121,66 @@ Provider-backed generative AI, embeddings, semantic search, grounded Q&A, and im
 
 ## Getting Started
 
-### Prerequisites
+### Install on Windows
 
-- Node.js 22 (the version used by CI; see `.nvmrc`)
-- npm 10.9.4 (pinned in `package.json` for reproducible lockfiles)
+1. Download `QuickNotes-Setup-<version>.exe` from the [latest release](https://github.com/BerndHagen/QuickNotes-Knowledge-Workspace/releases/latest).
+2. Run it. QuickNotes installs for your Windows account only, needs no administrator rights, and opens when it is done.
+3. Choose **Create local workspace** and start writing.
 
-### Installation
+Notes are stored on this computer (in `%APPDATA%\QuickNotes`) and work offline. Uninstalling keeps them; reinstalling finds them again.
+
+> The installer is not yet code-signed, so Windows SmartScreen may show *"Windows protected your PC"*. Choose **More info → Run anyway**. Every release is built by the public [release workflow](.github/workflows/release.yml) from the tagged source.
+
+### Sync Across Devices
+
+Sync is optional and uses **your own free [Supabase](https://supabase.com) project**, so your notes never pass through a server run by someone else. On the start screen choose **Sync across devices**:
+
+**Set it up for me** (desktop app)
+
+1. In Supabase, open **Account → [Access Tokens](https://supabase.com/dashboard/account/tokens)** and create a token.
+2. Paste it into QuickNotes, then pick a project or let QuickNotes create a new free one.
+3. Choose your username, email address and password.
+
+QuickNotes then creates the database, storage and security rules, turns off public sign-up so only accounts you create can sign in, creates your account, runs Supabase's security advisor, and signs you in. The token is used for this setup only and is never stored. Use a project dedicated to QuickNotes.
+
+Supabase allows two active free projects per person, counted across every organization that person owns or administers. When the limit is reached, choose an existing project or pause one in Supabase.
+
+**I already have a project** (desktop app and browser)
+
+Enter the project's URL and **publishable key** (Supabase → Project Settings → API Keys) and sign in. This is how you add a second computer: **Settings → Sync → Sync project** shows both values with copy buttons. QuickNotes refuses `service_role` and secret keys, because they bypass every access rule.
+
+Use the email address of your Supabase account for your QuickNotes account: Supabase's built-in email service only delivers password-reset mail to members of your Supabase organization unless you configure your own SMTP server.
+
+### Updates
+
+The desktop app checks for a new release when it starts and every few hours, downloads it in the background, and shows **Restart to update**. Nothing changes until you restart; your workspace is saved first.
+
+When a release changes the database, **Settings → Sync** shows **Update database**. Until then sync pauses and your changes wait safely on this computer; enter an access token once and QuickNotes applies only the missing migrations. Database changes only ever add tables, columns and functions, so a computer that has not installed the update yet keeps syncing.
+
+### Run from Source
+
+**Prerequisites:** Node.js 22 (the version used by CI; see `.nvmrc`) and npm 10.9.4 (pinned in `package.json` for reproducible lockfiles).
 
 ```bash
 git clone https://github.com/BerndHagen/QuickNotes-Knowledge-Workspace.git
 cd QuickNotes-Knowledge-Workspace
 npm ci
-npm run dev
+npm run dev             # browser workspace at http://localhost:5173
+npm run desktop:start   # the desktop application
 ```
 
-The development application is available at `http://localhost:5173`. No backend or environment variables are required for a private local workspace.
+No backend or environment variables are required for a local workspace.
 
-### Production Build
-
-```bash
-npm run build
-npm run preview
-```
-
-The build output is written to `dist/`. Development uses `/`; production builds use `/QuickNotes-Knowledge-Workspace/` by default. Set `VITE_BASE_PATH` to another absolute URL path when deploying elsewhere:
-
-```dotenv
-VITE_BASE_PATH=/
-```
+Development uses `/`; web production builds use `/QuickNotes-Knowledge-Workspace/` by default. Set `VITE_BASE_PATH` to another absolute URL path when deploying elsewhere. The desktop build serves the application from its own `app://quicknotes/` origin and never embeds a backend from your environment files.
 
 ## Project Structure
 
 ```text
 QuickNotes-Knowledge-Workspace/
 ├── .env.example                       # Public browser configuration template
-├── .github/workflows/                 # Deployment and release workflows
+├── .github/workflows/                 # Pages deployment, web and desktop release workflows
+├── desktop/                           # Electron main/preload, app:// protocol, Supabase setup, updater
+├── e2e-desktop/                       # Playwright tests of the real desktop application
 ├── docs/                              # Public architecture, safety, setup, and release documentation
 ├── e2e/                               # Playwright production-browser tests
 ├── images/                            # Logo and current product screenshots
@@ -180,6 +208,7 @@ QuickNotes-Knowledge-Workspace/
 │   └── migrations/                    # Schema, RLS, Storage, Realtime, and lifecycle SQL
 ├── package.json                        # Dependencies and verification scripts
 ├── playwright.config.js               # Browser-test configuration
+├── playwright.desktop.config.js       # Desktop-application test configuration
 ├── vite.config.js                     # Build and deployment configuration
 └── vitest.config.js                    # Unit/integration-test configuration
 ```
@@ -226,8 +255,10 @@ Detailed references are available in [`docs/document-paper-canvas-architecture.m
 
 | Mode | Condition | Behavior |
 |------|-----------|----------|
-| **Cloud** | `VITE_SUPABASE_URL` and a public publishable/anon key are valid | Authentication, synchronization, private resources, sharing, comments, mentions, and Realtime refresh are enabled |
-| **Offline-only** | Browser environment variables are missing or invalid | Local editing, organization, search, capture, backup, restore, and export continue without an account |
+| **Cloud** | A project connected in the app (stored on the device), or else a valid `VITE_SUPABASE_URL` and public publishable/anon key built into the deployment | Authentication, synchronization, private resources, sharing, comments, mentions, and Realtime refresh are enabled |
+| **Offline-only** | Neither is configured, or the configuration is invalid (a secret key is always rejected) | Local editing, organization, search, capture, backup, restore, and export continue without an account |
+
+`src/lib/backendConfig.js` validates both sources the same way and accepts only public keys; a build whose `VITE_` variables hold a secret key fails. `src/lib/backendSchema.js` decides whether the connected database may be synchronized with.
 
 ### Stub Fallback (Offline-Only Mode)
 
@@ -408,6 +439,19 @@ The manifest defines QuickNotes as an installable standalone application with pr
 
 Supabase migrations in `supabase/migrations/` define the cloud contract for catalog records, sharing, spatial content, capture resources, recognition, annotations, comments, mentions, lifecycle cleanup, and provider rate limits. Apply them in filename order to a new deployment.
 
+### Schema Version Contract
+
+`public.quicknotes_schema_version()` returns the version of the newest migration a database has received. Before every sync the client compares it with the newest migration it was built with:
+
+| Database | Client behavior |
+|----------|-----------------|
+| Same version | Syncs normally |
+| Newer | Keeps syncing (migrations are additive) and suggests an application update |
+| Older, or QuickNotes tables without the function | Pauses sync and keeps changes queued locally until the database is updated |
+| No QuickNotes tables | Offers setup |
+
+Rules for new migrations: they are additive only, and every migration ends by redefining `quicknotes_schema_version()` to return its own version. `src/lib/backendSchema.test.js` fails the build when a migration forgets this. The desktop setup records each applied migration in `supabase_migrations.schema_migrations`, so the Supabase CLI recognizes them.
+
 ### Row Level Security
 
 RLS is enabled on user-data tables. Owner policies isolate private rows, sharing policies expose only authorized note data, collaborator spatial/capture graphs remain read-only where same-object editing is not safely supported, and private quota tables are reserved for the service role. Storage objects use owner-scoped paths and private-bucket policies.
@@ -443,6 +487,18 @@ VITE_BASE_PATH=/
 ```
 
 `VITE_SUPABASE_ANON_KEY` remains supported for legacy projects. Never place a `service_role` key, OpenAI key, password, test-account credential, or another private secret in a `VITE_` variable or tracked file. Provider credentials belong only in server-held Edge Function secrets.
+
+### Self-Hosting Without the Desktop App
+
+The desktop setup performs these steps automatically. To prepare a project by hand:
+
+```bash
+npx supabase login
+npx supabase link --project-ref <your-project-ref>
+npx supabase db push          # applies supabase/migrations and records them
+```
+
+Then, in the Supabase dashboard, turn off **Allow new users to sign up** if the project is for you alone (create accounts under Authentication → Users), add your application URL to **Redirect URLs**, and connect QuickNotes with **I already have a project**. Avoid pasting migrations into the SQL editor: without migration history QuickNotes cannot tell which updates a project still needs and refuses to update it automatically.
 
 ### Production Auth Checklist
 
@@ -501,8 +557,8 @@ npm run dev
 ### Production Build
 
 ```bash
-npm run build
-npm run preview
+npm run build && npm run preview   # web build in dist/
+npm run desktop:package            # Windows installer in release/
 ```
 
 ### Linting
@@ -516,6 +572,7 @@ npm run lint
 ```bash
 npm test
 npm run test:e2e
+npm run test:desktop        # after npm run desktop:build
 npm run test:deployment
 npm run validate:release-notes
 npm audit --omit=dev
@@ -529,6 +586,8 @@ npm run benchmark:search
 npm run icons:update
 npm run screenshots:update
 ```
+
+`npm run test:desktop` drives the real Electron application with a throwaway profile and a hidden window; set `QUICKNOTES_E2E_EXECUTABLE` to test an installed copy. With `QN_E2E_SUPABASE_TOKEN` set, it also sets up a real Supabase project through the wizard and syncs between two simulated computers; `npm run verify:isolation` then checks against that project that one account can never read or change another's notes, files or shares.
 
 Release checks cover migration and backup safety, malformed data, synchronization failures and conflicts, account isolation, multi-tab coordination, Paper/Canvas rendering, capture workflows, resource cleanup, responsive layouts, accessibility, service-worker behavior, and offline recovery. Current boundaries are recorded in [`docs/known-limitations.md`](docs/known-limitations.md) and [`docs/release-readiness.md`](docs/release-readiness.md).
 

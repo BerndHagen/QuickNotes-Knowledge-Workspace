@@ -46,10 +46,6 @@ jobs:
 
       - name: Build
         run: npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Create ZIP archive
         run: |
@@ -178,10 +174,6 @@ jobs:
 
       - name: Build
         run: npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Prepare version metadata and curated notes
         id: version
@@ -215,3 +207,59 @@ jobs:
           body_path: ${{ steps.version.outputs.notes_path }}
           files: quicknotes-${{ steps.version.outputs.tag }}.zip
           overwrite_files: true
+
+  # The Windows desktop installer for a stable release. electron-updater in
+  # installed copies reads latest.yml from the newest non-prerelease release,
+  # so the installer, its blockmap and latest.yml are attached here; the
+  # rolling `latest` prerelease never reaches desktop users.
+  desktop:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: versioned
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Require package version to match the tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "v${VERSION}" != "${TAG}" ]; then
+            echo "::error::package.json version ${VERSION} does not match tag ${TAG}; installed copies would never see this update."
+            exit 1
+          fi
+
+      - name: Build installer
+        run: npm run desktop:package
+
+      - name: Test the packaged application
+        run: npx playwright test -c playwright.desktop.config.js
+        env:
+          QUICKNOTES_E2E_EXECUTABLE: ${{ github.workspace }}/release/win-unpacked/QuickNotes.exe
+
+      - name: Attach installer and update metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          VERSION="${TAG#v}"
+          gh release upload "$TAG" \
+            "release/QuickNotes-Setup-${VERSION}.exe" \
+            "release/QuickNotes-Setup-${VERSION}.exe.blockmap" \
+            release/latest.yml \
+            --clobber

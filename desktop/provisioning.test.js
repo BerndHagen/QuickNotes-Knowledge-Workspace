@@ -195,3 +195,21 @@ describe('complete setup', () => {
     expect(result.account).toBe('exists')
   })
 })
+
+describe('project limit', () => {
+  it('explains Supabase’s per-person free project limit', async () => {
+    const fetch = vi.fn(async (url, init = {}) => {
+      if (new URL(url).pathname === '/v1/projects' && init.method === 'POST') {
+        return { ok: false, status: 400, text: async () => JSON.stringify({ message: 'The following organization members have reached their maximum limits for the number of active free projects' }) }
+      }
+      return { ok: true, status: 200, text: async () => '[]' }
+    })
+    await expect(provisionProject({
+      client: createManagementClient(TOKEN, { fetch }),
+      target: { create: { organization: 'org' } },
+      account: null,
+      migrations,
+      request: fetch,
+    })).rejects.toMatchObject({ code: 'project_limit', message: expect.stringMatching(/two active free projects per person/) })
+  })
+})
