@@ -32,26 +32,32 @@ async function save(page, name) {
   await page.screenshot({
     path: path.join(outputDir, name),
     animations: 'disabled',
-    caret: 'initial',
+    caret: 'hide',
   })
 }
 
 async function createDocument(page) {
   await page.getByRole('button', { name: /new note/i }).first().click()
   const title = page.getByLabel('Note title')
-  await title.fill('Release planning')
+  await title.fill('Weekend in Lisbon')
   await title.blur()
   const editor = page.locator('.ProseMirror').first()
-  await editor.fill([
-    'QuickNotes 3.0 release planning',
+  await editor.click()
+  // Typed rather than filled, so the editor's Markdown shortcuts turn "## "
+  // into headings and "- " into a list, as they do for a real user.
+  const lines = [
+    '## Before we leave',
+    '- Book the apartment in Alfama',
+    'Train tickets to Sintra for Saturday morning',
+    'Pack the good walking shoes',
     '',
-    'Today',
-    'Review the final workspace build and confirm the release notes.',
-    'Check Document, Paper, Canvas, search, backup, and the Meeting workflow.',
-    '',
-    'Decision log',
-    'Keep provider-backed features unavailable until a real capability is configured.',
-  ].join('\n'))
+    '## Where to eat',
+    'Time Out Market on the first evening, pastéis de nata at Manteigaria, and dinner with a view near the Miradouro de Santa Catarina.',
+  ]
+  for (const [index, line] of lines.entries()) {
+    if (line) await page.keyboard.type(line)
+    if (index < lines.length - 1) await page.keyboard.press('Enter')
+  }
   await expect(page.getByRole('button', { name: /saved locally|synced/i }).first()).toBeVisible({ timeout: 15_000 })
   return editor
 }
@@ -99,12 +105,14 @@ async function captureDocumentAndSearch() {
   const page = await context.newPage()
   await openLocalWorkspace(page)
   await createDocument(page)
+  // Typing scrolls the page with the cursor; show the note from its start.
+  await page.locator('[data-editor-canvas]').evaluate((element) => { element.scrollTop = 0 })
   await save(page, 'quicknotes-3-document.png')
 
   await page.keyboard.press('Control+k')
   const search = page.getByRole('dialog', { name: /global search/i })
-  await search.getByRole('combobox').fill('release planning')
-  await expect(search.getByRole('option', { name: /Release planning/i })).toBeVisible({ timeout: 15_000 })
+  await search.getByRole('combobox').fill('lisbon')
+  await expect(search.getByRole('option', { name: /Weekend in Lisbon/i })).toBeVisible({ timeout: 15_000 })
   await save(page, 'quicknotes-3-search.png')
   await context.close()
 }
@@ -168,7 +176,7 @@ async function captureCanvas() {
   await page.getByRole('button', { name: 'Sticky note' }).click()
   await page.mouse.click(box.x + 510, box.y + 220)
   const sticky = page.getByLabel('Sticky note text')
-  await sticky.fill('Review the release boundary')
+  await sticky.fill('Ask Ana about the venue')
   await sticky.press('Control+Enter')
   await page.getByRole('button', { name: 'Index card' }).click()
   await page.mouse.click(box.x + 180, box.y + 350)
@@ -315,4 +323,4 @@ try {
   await browser.close()
 }
 
-console.log(`Updated ten QuickNotes 3.0 screenshots in ${outputDir}`)
+console.log(`Updated ten QuickNotes screenshots in ${outputDir}`)

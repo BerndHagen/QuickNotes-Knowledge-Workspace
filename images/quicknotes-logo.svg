@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 -6 256 256" width="256" height="256">
+  <title>QuickNotes</title>
+  <defs>
+    <!-- Pencil silhouette, drawn horizontally with the tip at the origin -->
+    <path id="pencil-shape" d="M0 0 L30 -15 H152 a6 6 0 0 1 6 6 V9 a6 6 0 0 1 -6 6 H30 Z"/>
+  </defs>
+
+  <!-- Paper stack -->
+  <g>
+    <!-- back sheet -->
+    <path d="M52 40 H142 L178 76 V210 a14 14 0 0 1 -14 14 H52 a14 14 0 0 1 -14 -14 V54 a14 14 0 0 1 14 -14 Z"
+          fill="#2D6871" stroke="#1F2A30" stroke-width="8" stroke-linejoin="round"/>
+    <!-- front sheet -->
+    <path d="M70 24 H160 L196 60 V194 a14 14 0 0 1 -14 14 H70 a14 14 0 0 1 -14 -14 V38 a14 14 0 0 1 14 -14 Z"
+          fill="#FBFAF7" stroke="#1F2A30" stroke-width="8" stroke-linejoin="round"/>
+    <!-- folded corner -->
+    <path d="M160 24 V50 a10 10 0 0 0 10 10 H196 Z" fill="#E4E8EA"
+          stroke="#1F2A30" stroke-width="8" stroke-linejoin="round"/>
+
+    <!-- text lines -->
+    <g stroke="#1F2A30" stroke-width="9" stroke-linecap="round" fill="none">
+      <path d="M84 92 H170"/>
+      <path d="M84 116 H156"/>
+      <path d="M84 140 H134"/>
+    </g>
+  </g>
+
+  <!-- Pencil -->
+  <g transform="translate(118 196) rotate(-45)">
+    <!-- sharpened wood -->
+    <path d="M0 0 L30 -15 V15 Z" fill="#EBC9A0"/>
+    <path d="M0 0 L30 0 V15 Z" fill="#D9AE80"/>
+    <!-- graphite -->
+    <path d="M0 0 L10 -5 V5 Z" fill="#1F2A30"/>
+    <!-- painted body with scalloped edge -->
+    <path d="M30 -15 H122 V15 H30 Q22 10 30 5 Q22 0 30 -5 Q22 -10 30 -15 Z" fill="#2D6871"/>
+    <path d="M30 -15 H122 V-5 H30 Q22 -10 30 -15 Z" fill="#3F8792"/>
+    <!-- ferrule -->
+    <rect x="122" y="-15" width="18" height="30" fill="#CDD3D6"/>
+    <rect x="122" y="-15" width="18" height="10" fill="#E6EAEC"/>
+    <path d="M128 -15 V15 M134 -15 V15" stroke="#96A1A7" stroke-width="2"/>
+    <!-- eraser -->
+    <path d="M140 -15 H152 a6 6 0 0 1 6 6 V9 a6 6 0 0 1 -6 6 H140 Z" fill="#E2674E"/>
+    <path d="M140 -15 H152 a6 6 0 0 1 6 6 V-5 H140 Z" fill="#EE8670"/>
+    <!-- outline -->
+    <use href="#pencil-shape" fill="none" stroke="#1F2A30" stroke-width="6" stroke-linejoin="round"/>
+  </g>
+</svg>

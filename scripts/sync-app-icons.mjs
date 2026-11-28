@@ -8,11 +8,12 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const sourcePath = path.join(projectRoot, 'images', 'quicknotes-editor-logo.png')
+const sourcePath = path.join(projectRoot, 'images', 'quicknotes-logo.svg')
 const outputDir = path.join(projectRoot, 'public', 'icons')
 const sizes = [16, 32, 96, 192, 512]
 const source = await readFile(sourcePath)
-const sourceUrl = `data:image/png;base64,${source.toString('base64')}`
+// Every raster icon is rendered from the vector logo, so small sizes stay crisp.
+const sourceUrl = `data:image/svg+xml;base64,${source.toString('base64')}`
 const browser = await chromium.launch({ headless: true })
 
 try {
