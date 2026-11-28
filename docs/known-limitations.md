@@ -5,11 +5,15 @@ claim that QuickNotes is bug-free or cannot lose data.
 
 ## Release and operations
 
-- Supabase Auth leaked-password protection is unavailable on the connected
-  Free project and is not enabled for the hosted 3.0 release. This is an
-  accepted operational limitation, not a claim that compromised passwords are
-  screened. Deployments that require that protection should enable the
-  applicable Supabase Auth plan/setting and rerun authentication smoke checks.
+- Supabase Auth leaked-password protection needs a paid Supabase plan and is
+  not enabled by the setup, so compromised passwords are not screened on free
+  projects.
+- Supabase's built-in email service only delivers to members of the project's
+  organization. Password-reset emails for other addresses need a custom SMTP
+  server in the project's Auth settings.
+- The Windows installer is not code-signed. SmartScreen may warn on first run,
+  and Windows shows no verified publisher.
+- The desktop app is available for Windows only.
 - The static GitHub Pages deployment cannot supply HTTP-only security headers
   such as CSP `frame-ancestors`. A production host should add anti-framing and
   the repository CSP at the response-header layer.

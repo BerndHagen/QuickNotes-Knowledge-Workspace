@@ -33,7 +33,13 @@ should add CSP and anti-framing headers at the HTTP layer.
 
 ## Secrets and providers
 
-Only the Supabase public project URL/anon key belong in client configuration.
+A client only ever holds a project's URL and its publishable (or legacy anon)
+key, whether the connection was made in the app or built into a deployment.
+`src/lib/backendConfig.js` rejects secret and `service_role` keys when they are
+entered, when a saved connection is read back, and in build variables; a build
+whose `VITE_` variables contain a secret key fails. There is no QuickNotes-run
+backend: each user connects their own Supabase project.
+
 Paid provider credentials are server-held Edge Function secrets and are never
 accepted from application UI or stored in notes/backups. Local-only privacy
 mode cannot fall back to browser-managed/external processing. External work
@@ -41,7 +47,35 @@ requires explicit mode, fresh operation consent, authentication, bounded input,
 and a successful live capability probe.
 
 Current release checks report no production dependency vulnerability with
-`npm audit --omit=dev`. Supabase Auth leaked-password protection is unavailable
-on the connected Free project and is therefore not claimed by the hosted 3.0
-release. It remains optional operational hardening for a deployment using an
-applicable plan, followed by renewed authentication smoke checks.
+`npm audit --omit=dev`. Supabase Auth leaked-password protection requires a
+paid Supabase plan and is not enabled by the setup; project owners on such a
+plan can turn it on.
+
+## Desktop application
+
+The Windows app runs the same interface in a sandboxed Electron window with
+context isolation. The page has no Node.js access; its only bridge is a frozen
+`quicknotesDesktop` object with a few narrow requests. Files are served from
+the bundle under `app://quicknotes/`, with path traversal rejected. Other
+navigation is blocked, links open in the browser, and permissions are limited
+to audio recording, notifications, clipboard and full screen.
+
+"Set it up for me" runs in the main process. The Supabase access token arrives
+with a single request and is never stored; the project's secret key is fetched
+only to create the owner's account and never reaches the page. The page
+receives the project URL and publishable key and nothing else. Setup closes
+public sign-up, so only accounts the owner creates can sign in.
+
+Updates come from GitHub Releases and are checked against the SHA-512 in the
+release's `latest.yml`. The installer is not code-signed, so Windows shows no
+verified publisher.
+
+## Verified isolation
+
+`scripts/verify-cloud-isolation.mjs` runs against a real project with two
+accounts. Account A stores a folder, tag, note and a PDF file; account B and an
+anonymous client then try to read, filter by id, change, delete, impersonate,
+download, list, overwrite and remove them and to use the sharing functions.
+Every attempt must fail. A then shares the note read-only: B must see exactly
+that note, be unable to change or delete it, and lose it when A revokes the
+share.

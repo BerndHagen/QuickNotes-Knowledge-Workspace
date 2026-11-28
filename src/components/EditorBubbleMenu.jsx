@@ -14,20 +14,17 @@ const findScrollContainer = (element) => {
 }
 
 /**
- * The one contextual menu surface for editor selections.
+ * Selection menu for the document editor (formatting and table tools).
  *
- * TipTap appends a bubble menu beside the editable element by default. The
- * document page is an isolated stacking context in which the editable layer
- * sits above the page sheets, so a menu placed there is painted underneath the
- * text: it is visible, but every click lands in the text, collapses the
- * selection, and closes the menu. The menu is application chrome, so it lives
- * in the overlay layer instead: its own host under `body`, fixed positioning,
- * and the shared popover z-index. That also keeps it out of the document zoom
- * and the workbench clip.
+ * TipTap places a bubble menu next to the editable element, but on our page
+ * the editable layer sits above the page sheets, so the menu ended up under
+ * the text and every click fell through to it. The menu is rendered in its own
+ * host under <body> instead, with fixed positioning and the popover z-index,
+ * which also keeps it out of the document zoom.
  *
- * Each menu gets a dedicated host, never `body` itself: TipTap keeps the menu
- * open on editor blur when focus moves anywhere inside the menu's parent, so a
- * shared parent would keep it open when focus moves to an unrelated control.
+ * Each menu needs its own host: TipTap ignores an editor blur when focus moves
+ * anywhere inside the menu's parent, so with <body> as the parent the menu
+ * would stay open after clicking into another field.
  */
 export default function EditorBubbleMenu({ editor, className = '', placement = 'top', children, ...props }) {
   const [host] = useState(() => {

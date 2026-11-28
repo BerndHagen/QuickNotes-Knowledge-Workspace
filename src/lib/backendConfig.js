@@ -1,12 +1,10 @@
 /**
- * Which Supabase project this installation synchronizes with.
+ * Which Supabase project this installation syncs with.
  *
- * A connection the user made in the application (stored on this device) takes
- * precedence over one compiled into the build. Both pass the same validation:
- * a browser client may only ever hold a project's *public* key. A secret key
- * bypasses Row Level Security, so it is refused wherever it appears rather
- * than stored on a device where any script or other user of the machine could
- * read it.
+ * A connection made in the app (saved on this device) wins over one built into
+ * the deployment. Both are validated the same way and may only contain the
+ * project's public key: a secret key bypasses Row Level Security, so it is
+ * refused instead of being stored where other scripts could read it.
  */
 
 export const BACKEND_STORAGE_KEY = 'quicknotes.backend'

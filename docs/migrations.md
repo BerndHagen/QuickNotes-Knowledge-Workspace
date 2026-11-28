@@ -41,6 +41,29 @@ A separate note timestamp trigger guarantees strictly increasing revisions even
 when transactions wait for another writer. Browser v11 adds durable,
 account-scoped shared drafts without rewriting existing content.
 
+### Schema version
+
+Since `20261128000000`, `public.quicknotes_schema_version()` returns the
+version of the newest migration a database has received. Clients compare it
+with the newest migration they were built with: an older database pauses sync
+(local changes stay queued), a newer one keeps syncing. Two rules follow:
+
+- migrations only add tables, columns, functions and policies; nothing is
+  removed or renamed in a way an older client would notice;
+- every migration ends by redefining `quicknotes_schema_version()` to return
+  its own version. `src/lib/backendSchema.test.js` fails otherwise.
+
+### Applying migrations
+
+The Windows app's setup and its **Update database** action apply the migrations
+shipped with the app through the Supabase Management API. Each migration runs
+in its own transaction together with its row in
+`supabase_migrations.schema_migrations`, the table the Supabase CLI uses, so
+`supabase db push` recognizes them later. Which migrations a project already
+has is read from `quicknotes_schema_version()` or, for older projects, from
+that history. A project with QuickNotes tables but neither record is refused
+rather than guessed at.
+
 Run `supabase/tests/workspace_collaboration.sql` after these migrations to verify
 authenticated view/edit access, revocation, checked retries, stale-write denial
 and transactional rollback. The test creates isolated fixtures and rolls them
