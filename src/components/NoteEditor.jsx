@@ -549,6 +549,8 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
                 <div
                   aria-label={workspaceReadOnly ? 'Read-only note workspace' : undefined}
                   className="min-h-0 min-w-0 flex-1 border-0 p-0"
+                  // Stable hook for the surface that owns workspace zoom.
+                  data-workspace-surface=""
                   data-workspace-zoom={appliesWorkspaceZoom ? workspaceZoom : undefined}
                   style={!appliesWorkspaceZoom ? undefined : {
                     zoom: workspaceZoom,

@@ -99,9 +99,10 @@ test.describe('phone workspace workflow regression', () => {
       await createWorkspace(page, definition, `Phone workflow ${index + 1}`)
       const root = page.locator(definition.root)
       await auditWorkspace(page, definition)
-      const workspaceFieldset = root.locator('xpath=ancestor::fieldset[1]')
-      await expect(workspaceFieldset).not.toHaveAttribute('data-workspace-zoom')
-      expect(await workspaceFieldset.evaluate((element) => getComputedStyle(element).zoom)).toBe('1')
+      const workspaceSurface = root.locator('xpath=ancestor::*[@data-workspace-surface][1]')
+      await expect(workspaceSurface).toHaveCount(1)
+      await expect(workspaceSurface).not.toHaveAttribute('data-workspace-zoom')
+      expect(await workspaceSurface.evaluate((element) => getComputedStyle(element).zoom)).toBe('1')
       await expect(page.getByRole('button', { name: /reset zoom\. current zoom/i })).toHaveCount(0)
 
       if (definition.type === 'Task List') {
@@ -129,18 +130,22 @@ test.describe('phone workspace workflow regression', () => {
           await root.getByRole('tab', { name: new RegExp(`^${section}`, 'i') }).click()
           await auditWorkspace(page, definition, ` / ${section}`)
           if (section === 'Check-in & goals') {
+            // The add control belongs to the same square icon-control family
+            // as the chrome above it. With a note open on a phone, that chrome
+            // is the note header, so its Back control is the reference.
             const addGoal = root.getByRole('button', { name: 'Add journal goal' })
-            const sync = page.locator('.qn-top-sync')
-            const [addBox, syncBox, addRadius, syncRadius] = await Promise.all([
+            const reference = page.getByRole('button', { name: 'Back to notes' }).filter({ visible: true }).first()
+            await expect(reference).toHaveClass(/qn-square-control/)
+            const [addBox, referenceBox, addRadius, referenceRadius] = await Promise.all([
               addGoal.boundingBox(),
-              sync.boundingBox(),
+              reference.boundingBox(),
               addGoal.evaluate((element) => getComputedStyle(element).borderRadius),
-              sync.evaluate((element) => getComputedStyle(element).borderRadius),
+              reference.evaluate((element) => getComputedStyle(element).borderRadius),
             ])
             expect(Math.abs(addBox.width - addBox.height)).toBeLessThanOrEqual(1)
             expect(addBox.width).toBeGreaterThanOrEqual(44)
-            expect(Math.abs(addBox.width - syncBox.width)).toBeLessThanOrEqual(1)
-            expect(addRadius).toBe(syncRadius)
+            expect(Math.abs(addBox.width - referenceBox.width)).toBeLessThanOrEqual(1)
+            expect(addRadius).toBe(referenceRadius)
             await root.getByLabel('New journal goal').fill('Mobile journal goal')
             await addGoal.click()
             await expect(root.getByText('Mobile journal goal', { exact: true })).toBeVisible()
