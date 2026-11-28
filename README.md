@@ -5,8 +5,8 @@
 <h1 align="center">QuickNotes - Notes & Knowledge Workspace</h1>
 
 <p align="center">
-  <b>Write, plan, sketch and organize in one workspace.</b><br>
-  <b>Free, open source, and your notes stay yours.</b>
+  <b>Write documents, sketch on paper and canvas, and plan your work in one workspace.</b><br>
+  <b>Free and open source, works offline, and keeps your notes in your own hands.</b>
 </p>
 
 <p align="center">

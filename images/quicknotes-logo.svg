@@ -9,7 +9,7 @@
   <g>
     <!-- back sheet -->
     <path d="M52 40 H142 L178 76 V210 a14 14 0 0 1 -14 14 H52 a14 14 0 0 1 -14 -14 V54 a14 14 0 0 1 14 -14 Z"
-          fill="#2D6871" stroke="#1F2A30" stroke-width="8" stroke-linejoin="round"/>
+          fill="#1F2A30"/>
     <!-- front sheet -->
     <path d="M70 24 H160 L196 60 V194 a14 14 0 0 1 -14 14 H70 a14 14 0 0 1 -14 -14 V38 a14 14 0 0 1 14 -14 Z"
           fill="#FBFAF7" stroke="#1F2A30" stroke-width="8" stroke-linejoin="round"/>
@@ -33,8 +33,8 @@
     <!-- graphite -->
     <path d="M0 0 L10 -5 V5 Z" fill="#1F2A30"/>
     <!-- painted body with scalloped edge -->
-    <path d="M30 -15 H122 V15 H30 Q22 10 30 5 Q22 0 30 -5 Q22 -10 30 -15 Z" fill="#2D6871"/>
-    <path d="M30 -15 H122 V-5 H30 Q22 -10 30 -15 Z" fill="#3F8792"/>
+    <path d="M30 -15 H122 V15 H30 Q22 10 30 5 Q22 0 30 -5 Q22 -10 30 -15 Z" fill="#1F2A30"/>
+    <path d="M30 -15 H122 V-5 H30 Q22 -10 30 -15 Z" fill="#3A4A53"/>
     <!-- ferrule -->
     <rect x="122" y="-15" width="18" height="30" fill="#CDD3D6"/>
     <rect x="122" y="-15" width="18" height="10" fill="#E6EAEC"/>
