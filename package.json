@@ -1,7 +1,7 @@
 {
   "name": "quicknotes",
   "private": true,
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "A local-first writing, planning, ink, and knowledge workspace with optional cloud sync.",
   "author": "Bernd Hagen",
   "homepage": "https://github.com/BerndHagen/QuickNotes-Knowledge-Workspace",
@@ -170,7 +170,7 @@
           ]
         }
       ],
-      "icon": "public/icons/icon-512x512.png",
+      "icon": "desktop/build/icon.ico",
       "artifactName": "QuickNotes-Setup-${version}.${ext}"
     },
     "nsis": {
