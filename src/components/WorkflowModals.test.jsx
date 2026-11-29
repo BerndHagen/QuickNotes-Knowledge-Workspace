@@ -19,6 +19,16 @@ vi.mock('@tiptap/react/menus', () => ({
   BubbleMenu: ({ children }) => <div>{children}</div>,
 }))
 
+// Dialogs move focus to their first control on the next animation frame
+// (useFocusTrap). Typing before that frame lands in the search box and is then
+// redirected when focus moves, which is what a slow runner exposes; a person
+// cannot type that quickly, so tests wait for the dialog to settle first.
+async function waitForDialogFocus() {
+  const dialogs = await screen.findAllByRole('dialog')
+  const dialog = dialogs[dialogs.length - 1]
+  await waitFor(() => expect(dialog).toContainElement(document.activeElement))
+}
+
 const originalNotesState = useNotesStore.getState()
 const originalUIState = useUIStore.getState()
 
@@ -368,6 +378,7 @@ describe('creation and destructive workflows', () => {
         existingNames={[null, 42, 'Projects']}
       />
     )
+    await waitForDialogFocus()
     await user.type(screen.getByLabelText(/Folder name/i), 'Inbox')
     await user.click(screen.getByRole('button', { name: /^Create(?: folder)?$/ }))
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'Inbox' }))
@@ -386,6 +397,7 @@ describe('creation and destructive workflows', () => {
     const selectedIcon = screen.getByRole('radio', { name: 'Folder' })
     expect(selectedIcon).toHaveAttribute('aria-checked', 'true')
 
+    await waitForDialogFocus()
     await user.type(screen.getByRole('searchbox', { name: 'Search folder icons' }), 'anchor')
     expect(screen.getByRole('radio', { name: 'Anchor' })).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: 'Folder' })).not.toBeInTheDocument()
@@ -403,6 +415,7 @@ describe('creation and destructive workflows', () => {
     useUIStore.setState({ tagManagerOpen: true })
     render(<TagManagerModal />)
 
+    await waitForDialogFocus()
     await user.click(screen.getByRole('button', { name: /Add New Tag/i }))
     const name = screen.getByRole('textbox', { name: 'Tag name' })
     await user.type(name, '  Project  ')
@@ -446,6 +459,7 @@ describe('shared notes', () => {
     expect(screen.getByText('Owner: @alex-rivera')).toBeInTheDocument()
     expect(screen.getByText('Owner: @morgan-lee')).toBeInTheDocument()
 
+    await waitForDialogFocus()
     await user.type(screen.getByRole('searchbox', { name: 'Search shared notes' }), 'morgan')
     await waitFor(() => {
       expect(screen.queryByText('Launch plan')).not.toBeInTheDocument()
