@@ -6,6 +6,10 @@ import { formatDateKey, weekStartKey } from './dateKeys'
  * The first page lives in the note's own fields, where it has always been, so
  * notes from earlier versions need no conversion. Every other page is kept in
  * `pages`, by its date. A page without any entry is not stored.
+ *
+ * Once a note has had further pages, `pages` stays, even when it is empty.
+ * Versions up to 3.2.1 drop the field when they save, so a synced note without
+ * it was written by one of them, and never means that the pages were deleted.
  */
 const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
@@ -89,11 +93,10 @@ export const updateDatedPage = (noteType, data, key, patch) => {
   const kind = KINDS[noteType]
   if (!key || key === data?.[kind.dateField]) return { ...data, ...patch }
   const page = pageFields(kind, { ...getDatedPage(noteType, data, key), ...patch })
-  const { pages: _pages, ...note } = data
   const pages = { ...storedPages(data) }
   if (hasEntry(page)) pages[key] = page
   else delete pages[key]
-  return Object.keys(pages).length ? { ...note, pages } : note
+  return isRecord(data.pages) || Object.keys(pages).length ? { ...data, pages } : data
 }
 
 /**
@@ -142,8 +145,24 @@ export const normalizeDatedPages = (noteType, data, normalizePage) => {
     if (key === ownKey) note = { ...own, ...joinEntries(pageFields(kind, own), page) }
     else pages[key] = page
   }
-  return Object.keys(pages).length ? { ...note, pages } : note
+  return isRecord(data.pages) ? { ...note, pages } : note
 }
+
+/**
+ * The data of a synced note with the pages an earlier version dropped from it,
+ * or null when nothing was dropped.
+ */
+export const recoverDatedPages = (local, remote) => {
+  if (!hasDatedPages(remote?.noteType) || local?.noteType !== remote.noteType) return null
+  if (!Object.keys(storedPages(local.noteData)).length || isRecord(remote.noteData?.pages)) return null
+  return { ...remote.noteData, pages: local.noteData.pages }
+}
+
+/** Data that replaces a note's pages on purpose, such as a restored version. */
+export const replaceDatedPages = (current, noteType, data) =>
+  hasDatedPages(noteType) && isRecord(data) && isRecord(current?.noteData?.pages) && !isRecord(data.pages)
+    ? { ...data, pages: {} }
+    : data
 
 /** A new note made from an existing one starts today, with a single page. */
 export const startDatedNote = (noteType, data, now = new Date()) => {

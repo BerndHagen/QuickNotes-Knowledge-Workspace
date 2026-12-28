@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getDatedPage, listDatedPages, openingPageKey, startDatedNote, updateDatedPage } from './datedPages'
+import { getDatedPage, listDatedPages, openingPageKey, recoverDatedPages, replaceDatedPages, startDatedNote, updateDatedPage } from './datedPages'
 import { weekStartKey } from './dateKeys'
 import { getDefaultData, normalizeNoteData } from '../components/editors/noteTypes'
 import { collectWorkspaceTasks, getTaskPageTarget, toggleWorkspaceTask } from './workspaceTasks'
@@ -23,7 +23,8 @@ describe('pages of a journal or planner', () => {
   it('does not keep a page without entries', () => {
     const written = updateDatedPage('journal', journal(), '2026-12-27', { freeWrite: ' ' })
     expect(written.pages).toHaveProperty('2026-12-27')
-    expect(updateDatedPage('journal', written, '2026-12-27', { freeWrite: '' })).not.toHaveProperty('pages')
+    expect(updateDatedPage('journal', written, '2026-12-27', { freeWrite: '' }).pages).toEqual({})
+    expect(updateDatedPage('journal', journal(), '2026-12-27', { freeWrite: '' })).not.toHaveProperty('pages')
   })
 
   it('opens on the current page, or on the latest one before it', () => {
@@ -52,10 +53,20 @@ describe('pages of a journal or planner', () => {
       goals: [{ id: 'a', text: 'First' }],
       pages: { '2026-12-27': { freeWrite: 'Already here', mood: 4, goals: [{ id: 'b', text: 'Second' }] }, nonsense: { freeWrite: 'x' } },
     })
-    expect(data).not.toHaveProperty('pages')
+    expect(data.pages).toEqual({})
     expect(data.freeWrite).toBe('Moved here\n\nAlready here')
     expect(data.mood).toBe(4)
     expect(data.goals.map((goal) => goal.id)).toEqual(['a', 'b'])
+  })
+
+  it('keeps a restored version from before the pages apart from one an earlier version saved', () => {
+    const current = { noteType: 'journal', noteData: updateDatedPage('journal', journal(), '2026-12-27', { freeWrite: 'Sunday' }) }
+    const older = journal({ freeWrite: 'Monday' })
+    expect(recoverDatedPages(current, { noteType: 'journal', noteData: older }).pages).toEqual(current.noteData.pages)
+    const restored = replaceDatedPages(current, 'journal', older)
+    expect(restored.pages).toEqual({})
+    expect(recoverDatedPages(current, { noteType: 'journal', noteData: restored })).toBeNull()
+    expect(recoverDatedPages(current, { noteType: 'standard', noteData: null })).toBeNull()
   })
 
   it('lists and completes tasks of every week', () => {

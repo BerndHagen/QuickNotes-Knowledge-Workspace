@@ -60,6 +60,10 @@ A Daily Journal holds one page per day, a Weekly Planner one page per week
   list preview shows the page a note opens with.
 - An earlier version can move the note's own page onto the date of another
   page. Both are joined when the note is opened again.
+- Versions up to 3.2.1 drop `pages` when they save. Once a note has had further
+  pages, the field therefore stays, even when it is empty. Sync restores the
+  pages from the local copy when a cloud revision lacks the field
+  (`recoverDatedPages`), and uploads them again.
 
 Every deletion inside a workspace offers Undo through `useUndoableRemoval`, and
 rows wider than their space use `ScrollStrip`, which shows an arrow where

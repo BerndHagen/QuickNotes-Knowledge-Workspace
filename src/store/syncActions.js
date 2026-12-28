@@ -26,6 +26,7 @@ import { syncAnnotationQueue } from '../lib/spatial/annotationCloud'
 import { syncCaptureCloud } from '../lib/capture/cloud'
 import { enqueueCollaborationConflict } from './collaborationState'
 import { remoteNoteChanged, stableJson } from '../lib/noteSync'
+import { recoverDatedPages } from '../lib/datedPages'
 
 /**
  * Owns the cloud reconciliation action while the compatibility store remains
@@ -777,6 +778,20 @@ export function createSyncActions({
             await acknowledgeSyncItem(item)
           }
 
+          // A cloud note as this device takes it over. Pages that an earlier
+          // version dropped come back from the local copy; the note is then
+          // pending, so that the cloud gets them back as well.
+          const takeRemoteNote = (localNote, remoteNote) => {
+            const remoteData = toCamelCase(remoteNote)
+            if (localNote.order !== undefined && localNote.order !== null && remoteData.order === null) {
+              remoteData.order = localNote.order
+            }
+            const noteData = recoverDatedPages(localNote, remoteData)
+            return noteData
+              ? { ...remoteData, noteData, updatedAt: new Date().toISOString(), syncStatus: SyncStatus.PENDING }
+              : remoteData
+          }
+
           const { data: initialRemoteNotes, error: initialNoteFetchError } = await backend
             .from('notes')
             .select('*')
@@ -788,6 +803,18 @@ export function createSyncActions({
             (initialRemoteNotes || []).map((note) => [note.id, note])
           )
           const initialRemoteNoteIds = new Set(initialRemoteById.keys())
+          set((state) => {
+            let recovered = false
+            const notes = state.notes.map((note) => {
+              const remoteNote = initialRemoteById.get(note.id)
+              if (!remoteNote || note.syncStatus !== SyncStatus.SYNCED) return note
+              const taken = takeRemoteNote(note, remoteNote)
+              if (taken.syncStatus !== SyncStatus.PENDING) return note
+              recovered = true
+              return taken
+            })
+            return recovered ? { notes } : state
+          })
           const pendingNotes = get().notes.filter((note) =>
             [SyncStatus.PENDING, SyncStatus.CONFLICT].includes(note.syncStatus)
           )
@@ -797,7 +824,7 @@ export function createSyncActions({
           for (let note of pendingNotes) {
             const remoteNote = initialRemoteById.get(note.id)
             if (note.syncStatus === SyncStatus.CONFLICT) {
-              const remoteData = remoteNote ? toCamelCase(remoteNote) : null
+              const remoteData = remoteNote ? takeRemoteNote(note, remoteNote) : null
               conflictedNoteIds.add(note.id)
               set((state) => enqueueCollaborationConflict(state, {
                   kind: 'owned',
@@ -843,10 +870,7 @@ export function createSyncActions({
               .every((key) => stableJson(payload[key] ?? null) === stableJson(remoteNote[key] ?? null))
             const ownCommittedWrite = note.pendingCloudMutationId && remoteNote?.client_mutation_id === note.pendingCloudMutationId
             if (remoteNote && !samePayload && !ownCommittedWrite && remoteNoteChanged(note, remoteNote)) {
-              const remoteData = toCamelCase(remoteNote)
-              if (note.order !== undefined && note.order !== null && remoteData.order === null) {
-                remoteData.order = note.order
-              }
+              const remoteData = takeRemoteNote(note, remoteNote)
               const conflicted = { ...note, syncStatus: SyncStatus.CONFLICT }
               conflictedNoteIds.add(note.id)
               let conflictApplied = false
@@ -950,15 +974,7 @@ export function createSyncActions({
 
               if (!remoteNote) continue
 
-              const remoteData = toCamelCase(remoteNote)
-              if (
-                localNote.order !== undefined &&
-                localNote.order !== null &&
-                remoteData.order === null
-              ) {
-                remoteData.order = localNote.order
-              }
-              reconciledNotes.push(remoteData)
+              reconciledNotes.push(takeRemoteNote(localNote, remoteNote))
               remoteNotesById.delete(localNote.id)
             }
 

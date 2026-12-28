@@ -267,6 +267,56 @@ describe('cloud synchronization reconciliation', () => {
     expect(useNotesStore.getState().collaborationConflict.remote.title).toBe('Competing edit')
   })
 
+  describe('pages an earlier version drops from a journal', () => {
+    const pages = { '2026-12-27': { freeWrite: 'Sunday' } }
+    const journal = (noteData, overrides) => remoteNote({ note_type: 'journal', note_data: { date: '2026-12-28', ...noteData }, ...overrides })
+    const store = () => useNotesStore.getState()
+
+    beforeEach(async () => {
+      backendHarness.tables.notes = [journal({ freeWrite: 'Monday', pages })]
+      await store().syncWithBackend()
+    })
+
+    it('restores them on this device and in the cloud, with the edit', async () => {
+      backendHarness.tables.notes = [journal({ freeWrite: 'Edited in 3.2.1' }, { updated_at: timestamp(30) })]
+      expect(await store().syncWithBackend()).toBe(true)
+      expect(store().collaborationConflicts).toEqual([])
+      expect(store().notes[0]).toMatchObject({ syncStatus: SyncStatus.SYNCED, noteData: { freeWrite: 'Edited in 3.2.1', pages } })
+      expect(backendHarness.tables.notes[0].note_data).toMatchObject({ freeWrite: 'Edited in 3.2.1', pages })
+      expect((await db.notes.get('note-1')).noteData.pages).toEqual(pages)
+    })
+
+    it('restores them when the earlier version saves while this device synchronizes', async () => {
+      let reads = 0
+      backendHarness.onExecute = async ({ table, operation }) => {
+        if (table !== 'notes' || operation !== 'select' || ++reads !== 2) return
+        backendHarness.tables.notes = [journal({ freeWrite: 'Edited in 3.2.1' }, { updated_at: timestamp(30) })]
+      }
+      await store().syncWithBackend()
+      expect(reads).toBe(2)
+      expect(store().notes[0]).toMatchObject({ syncStatus: SyncStatus.PENDING, noteData: { pages } })
+      await store().syncWithBackend()
+      expect(backendHarness.tables.notes[0].note_data).toMatchObject({ freeWrite: 'Edited in 3.2.1', pages })
+    })
+
+    it('keeps them when the edit of the earlier version wins a conflict', async () => {
+      await store().updateNote('note-1', { noteData: { date: '2026-12-28', freeWrite: 'Mine', pages } })
+      backendHarness.tables.notes = [journal({ freeWrite: 'Edited in 3.2.1' }, { updated_at: timestamp(30) })]
+      await store().syncWithBackend()
+      await store().resolveCollaborationConflict('incoming')
+      expect(store().notes[0].noteData).toMatchObject({ freeWrite: 'Edited in 3.2.1', pages })
+      await store().syncWithBackend()
+      expect(backendHarness.tables.notes[0].note_data).toMatchObject({ freeWrite: 'Edited in 3.2.1', pages })
+    })
+
+    it('accepts that another device emptied them', async () => {
+      backendHarness.tables.notes = [journal({ freeWrite: 'Monday', pages: {} }, { updated_at: timestamp(30) })]
+      await store().syncWithBackend()
+      expect(store().notes[0].noteData.pages).toEqual({})
+      expect(backendHarness.tables.notes[0].updated_at).toBe(timestamp(30))
+    })
+  })
+
   it('does not overwrite a cloud write made between the fetch and compare-and-swap', async () => {
     backendHarness.tables.notes = [remoteNote()]
     await useNotesStore.getState().syncWithBackend()

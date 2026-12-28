@@ -198,7 +198,7 @@ export const collectWorkspaceTasks = (notes) => {
           title: goal?.text || goal?.title,
           completed: goal?.completed,
           priority: goal?.priority,
-          context: data.pages ? `Goal for the week of ${formatDateLabel(pageKey)}` : 'Weekly goal',
+          context: Object.keys(data.pages || {}).length ? `Goal for the week of ${formatDateLabel(pageKey)}` : 'Weekly goal',
           path: { taskId, pageKey },
         }))
       }

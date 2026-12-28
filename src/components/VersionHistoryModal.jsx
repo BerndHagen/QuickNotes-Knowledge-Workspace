@@ -3,6 +3,7 @@ import { AlertCircle, ChevronRight, Clock, FileText, History, RotateCcw } from '
 import toast from 'react-hot-toast'
 import { useNotesStore, useUIStore } from '../store'
 import { getNoteVersions } from '../lib/db'
+import { replaceDatedPages } from '../lib/datedPages'
 import { getRemoteNoteVersions, isBackendConfigured } from '../lib/backend'
 import { htmlToPlainText, getNoteTypePreview, truncateText } from '../lib/utils'
 import { sanitizeNoteHtml } from '../lib/sanitizeHtml'
@@ -271,7 +272,7 @@ export default function VersionHistoryModal() {
         toast.error('Failed to parse version data')
         return
       }
-      updates.noteData = parsed.data
+      updates.noteData = replaceDatedPages(note, selectedNoteType, parsed.data)
     }
     if (typeof selectedVersion.content === 'string') updates.content = selectedVersion.content
     if (typeof selectedVersion.title === 'string') updates.title = selectedVersion.title
