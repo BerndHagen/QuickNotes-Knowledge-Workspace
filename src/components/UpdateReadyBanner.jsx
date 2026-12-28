@@ -24,7 +24,7 @@ export default function UpdateReadyBanner({ ready }) {
     <div role="status" className="qn-update-banner flex shrink-0 items-center gap-2 border-b border-subtle bg-surface-sunken px-3 py-2 text-ui-sm text-content">
       <span className="qn-update-message mr-auto min-w-0">
         {desktop
-          ? `QuickNotes ${ready.version} is ready. It installs when you restart; until then nothing changes.`
+          ? `QuickNotes ${ready.version} is ready. Restarting closes QuickNotes, installs the update and opens it again, usually within a minute.`
           : 'A new QuickNotes build is ready. It will not reload until you choose to update.'}
       </span>
       <button
@@ -35,7 +35,7 @@ export default function UpdateReadyBanner({ ready }) {
         onClick={() => void activate()}
       >
         <RefreshCw className={`h-3.5 w-3.5 ${activating ? 'animate-spin' : ''}`} aria-hidden="true" />
-        {activating ? 'Preparing update…' : desktop ? 'Restart to update' : 'Update and reload'}
+        {activating ? (desktop ? 'Closing to update…' : 'Preparing update…') : desktop ? 'Restart to update' : 'Update and reload'}
       </button>
     </div>
   )

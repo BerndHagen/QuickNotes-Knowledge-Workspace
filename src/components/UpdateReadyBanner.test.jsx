@@ -29,6 +29,13 @@ describe('controlled application updates', () => {
     window.removeEventListener('quicknotes:activate-update', activated)
   })
 
+  it('says that the desktop application closes and opens again', async () => {
+    render(<UpdateReadyBanner ready={{ desktop: true, version: '9.9.9' }} />)
+    expect(screen.getByRole('status')).toHaveTextContent(/QuickNotes 9\.9\.9 is ready\..*closes QuickNotes.*opens it again/)
+    fireEvent.click(screen.getByRole('button', { name: 'Restart to update' }))
+    expect(await screen.findByRole('button', { name: 'Closing to update…' })).toBeDisabled()
+  })
+
   it('activates only after the workspace save completes', async () => {
     let finishSave
     const persistWorkspace = vi.fn(() => new Promise((resolve) => { finishSave = resolve }))
