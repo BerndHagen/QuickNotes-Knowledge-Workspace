@@ -62,7 +62,7 @@ function PortalTooltip({ children, title, anchorRef }) {
 
   return (
     <>
-      <div
+      <div data-has-tooltip
         onMouseEnter={() => title && setVisible(true)}
         onMouseLeave={() => setVisible(false)}
         onFocus={() => title && setVisible(true)}

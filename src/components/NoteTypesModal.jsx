@@ -284,7 +284,7 @@ export default function NoteTypesModal({ onCreated }) {
                       </span>
                     </span>
                     {type.favorite && (
-                      <Star className="mt-1 h-3.5 w-3.5 shrink-0 fill-current text-amber-500" aria-label="Favourite template" />
+                      <Star className="mt-1 h-3.5 w-3.5 shrink-0 fill-current text-amber-500" aria-label="Favorite template" />
                     )}
                     {active && (
                       <Check

@@ -26,6 +26,7 @@ const NoteCard = forwardRef(function NoteCard(
     onContextMenu,
     onMouseEnter,
     onMouseLeave,
+    onPointerDownCapture,
     onOpenMenu,
     isDragging,
     dragHandle,
@@ -66,6 +67,7 @@ const NoteCard = forwardRef(function NoteCard(
           onContextMenu={onContextMenu}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
+          onPointerDownCapture={onPointerDownCapture}
           aria-current={isSelected ? 'true' : undefined}
           aria-pressed={isMultiSelected || undefined}
           className={[
@@ -99,9 +101,9 @@ const NoteCard = forwardRef(function NoteCard(
                   </span>
                 )}
                 {note.starred && (
-                  <span className="flex items-center text-warning" title="Favourite">
+                  <span className="flex items-center text-warning" title="Favorite">
                     <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                    <span className="qn-sr-only">Favourite</span>
+                    <span className="qn-sr-only">Favorite</span>
                   </span>
                 )}
               </span>
@@ -153,7 +155,7 @@ const NoteCard = forwardRef(function NoteCard(
             They enter and leave as one group, so an orphan icon never floats in
             the title corner. Persistent state is shown beside the title above. */}
         <div
-          className={`absolute right-2 flex items-center gap-0.5 rounded-control bg-surface-raised p-0.5 opacity-100 transition-opacity duration-fast sm:pointer-events-none sm:opacity-0 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100 sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100 ${compactMode ? 'top-1' : 'top-2'}`}
+          className={`qn-card-actions absolute right-2 flex items-center gap-0.5 rounded-control bg-surface-raised p-0.5 opacity-100 transition-opacity duration-fast sm:pointer-events-none sm:opacity-0 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100 sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100 ${compactMode ? 'top-1' : 'top-2'}`}
         >
           <button
             type="button"
@@ -163,11 +165,11 @@ const NoteCard = forwardRef(function NoteCard(
             }}
             aria-label={
               note.starred
-                ? `Remove ${note.title} from favourites`
-                : `Add ${note.title} to favourites`
+                ? `Remove ${note.title} from favorites`
+                : `Add ${note.title} to favorites`
             }
             aria-pressed={!!note.starred}
-            className={`qn-card-action qn-inline-target flex h-6 w-6 items-center justify-center rounded-control transition-colors duration-fast hover:bg-surface-active ${
+            className={`qn-card-action qn-card-action--star qn-inline-target flex h-6 w-6 items-center justify-center rounded-control transition-colors duration-fast hover:bg-surface-active ${
               note.starred ? 'text-warning' : 'text-content-subtle hover:text-content'
             }`}
           >

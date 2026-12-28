@@ -196,6 +196,17 @@ export const formatNoteDate = (date, lang = 'en', dateFormat = 'relative') => {
   return formatDate(date, lang)
 }
 
+/** The one short form for calendar days such as due dates: "Dec 28, 2026". */
+export const formatDateLabel = (dateKey, lang = 'en') => {
+  const [year, month, day] = String(dateKey || '').split('-').map(Number)
+  if (!year || !month || !day) return ''
+  return new Date(year, month - 1, day).toLocaleDateString(getLocale(lang), {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
+}
+
 const startOfDay = (value) => {
   const d = new Date(value)
   d.setHours(0, 0, 0, 0)

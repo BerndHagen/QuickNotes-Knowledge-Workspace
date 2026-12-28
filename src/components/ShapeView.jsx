@@ -566,7 +566,7 @@ export default function ShapeView({ node, updateAttributes, deleteNode, selected
             ))}
           </FloatingPanel>
 
-          <FloatingPanel open={openPanel === 'fill'} anchorRef={fillButtonRef} onClose={() => setOpenPanel(null)} label="Shape fill colours" className="w-[min(15rem,calc(100vw-1rem))] p-3">
+          <FloatingPanel open={openPanel === 'fill'} anchorRef={fillButtonRef} onClose={() => setOpenPanel(null)} label="Shape fill colors" className="w-[min(15rem,calc(100vw-1rem))] p-3">
             <p className="mb-2 text-ui-xs font-semibold uppercase tracking-wide text-content-subtle">Shape style</p>
             <div className="grid grid-cols-2 gap-2">
               {FILLS.map((colour) => (
@@ -621,7 +621,7 @@ export default function ShapeView({ node, updateAttributes, deleteNode, selected
             {wrap === 'inline' && (
               <div className="mt-2 flex gap-1 border-t border-subtle pt-2">
                 <ControlButton icon={AlignLeft} label="Align shape left" active={align === 'left'} onClick={() => updateAttributes({ align: 'left' })} />
-                <ControlButton icon={AlignCenter} label="Align shape centre" active={align === 'center'} onClick={() => updateAttributes({ align: 'center' })} />
+                <ControlButton icon={AlignCenter} label="Align shape center" active={align === 'center'} onClick={() => updateAttributes({ align: 'center' })} />
                 <ControlButton icon={AlignRight} label="Align shape right" active={align === 'right'} onClick={() => updateAttributes({ align: 'right' })} />
               </div>
             )}

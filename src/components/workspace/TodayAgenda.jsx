@@ -1,13 +1,19 @@
 import { useMemo, useState } from 'react'
-import { Bell, CalendarClock, Check, Circle, Clock3, FileText, TimerReset } from 'lucide-react'
+import { Bell, CalendarClock, Check, ChevronRight, Clock3, FileText, TimerReset } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useNotesStore, useUIStore } from '../../store'
 import { collectTodayAgenda } from '../../lib/today'
 import { completeReminder, normalizeReminder, reminderSourceToKnowledgeTarget, snoozeReminder } from '../../lib/reminders'
-import { toggleWorkspaceTask } from '../../lib/workspaceTasks'
-import { EmptyState } from '../ui'
+import { getTaskPageTarget, toggleWorkspaceTask } from '../../lib/workspaceTasks'
+import { useTranslation } from '../../lib/useTranslation'
+import { normalizeTaskPriority } from '../../lib/taskPriority'
+import { formatNoteDate } from '../../lib/utils'
+import { CompleteToggle, EmptyState, IconButton, PriorityLabel } from '../ui'
 
 const formatTime = (value) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+
+/** Marks a row that leads to another note. */
+const OpensNote = () => <ChevronRight className="h-4 w-4 shrink-0 text-content-subtle" aria-hidden="true" />
 
 function AgendaSection({ title, children }) {
   return (
@@ -23,7 +29,9 @@ export default function TodayAgenda({ currentNoteId }) {
   const updateNote = useNotesStore((state) => state.updateNote)
   const navigateToKnowledgeTarget = useNotesStore((state) => state.navigateToKnowledgeTarget)
   const setMobileView = useUIStore((state) => state.setMobileView)
+  const setDatedPageTarget = useUIStore((state) => state.setDatedPageTarget)
   const [updating, setUpdating] = useState(null)
+  const { language } = useTranslation()
   const agenda = useMemo(() => collectTodayAgenda(notes, { currentNoteId }), [currentNoteId, notes])
 
   const openTarget = (target) => {
@@ -41,6 +49,7 @@ export default function TodayAgenda({ currentNoteId }) {
     setUpdating(task.key)
     try {
       await updateNote(task.noteId, patch)
+      toast.success(`Completed: ${task.title}`)
     } catch {
       toast.error('The task could not be updated')
     } finally {
@@ -48,7 +57,7 @@ export default function TodayAgenda({ currentNoteId }) {
     }
   }
 
-  const changeReminder = async (descriptor, transition) => {
+  const changeReminder = async (descriptor, transition, message) => {
     const source = notes.find((note) => note.id === descriptor.noteId)
     if (!source) return
     setUpdating(`reminder:${descriptor.id}`)
@@ -58,6 +67,7 @@ export default function TodayAgenda({ currentNoteId }) {
     })
     try {
       await updateNote(source.id, { reminders })
+      toast.success(message)
     } catch {
       toast.error('The reminder could not be updated')
     } finally {
@@ -75,12 +85,16 @@ export default function TodayAgenda({ currentNoteId }) {
           <ul className="divide-y divide-[var(--qn-border-subtle)]">
             {agenda.dueTasks.map((task) => (
               <li key={task.key} className="flex items-center gap-2 px-3 py-2.5">
-                <button type="button" disabled={updating === task.key} onClick={() => void toggleTask(task)} aria-label={`Complete ${task.title}`} className="qn-square-control flex h-9 w-9 items-center justify-center rounded-control text-content-subtle hover:bg-accent-soft hover:text-accent-text disabled:opacity-50">
-                  <Circle className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button type="button" onClick={() => openTarget({ noteId: task.noteId })} className="min-w-0 flex-1 text-left">
-                  <span className="block truncate text-ui-md font-medium text-content">{task.title}</span>
-                  <span className="block truncate text-ui-xs text-content-muted">{task.noteTitle}{task.dueDate < agenda.today ? ' · Overdue' : ' · Due today'}</span>
+                <CompleteToggle disabled={updating === task.key} label={`Complete ${task.title}`} onClick={() => void toggleTask(task)} />
+                <button type="button" onClick={() => { setDatedPageTarget(getTaskPageTarget(task)); openTarget({ noteId: task.noteId }) }} className="flex items-center gap-3 min-w-0 flex-1 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-surface-hover">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-ui-md font-medium text-content">{task.title}</span>
+                    <span className="block truncate text-ui-xs text-content-muted">{task.noteTitle} · {task.dueDate < agenda.today
+                      ? <span className="font-medium text-danger-text">Overdue</span>
+                      : 'Due today'}</span>
+                  </span>
+                  {normalizeTaskPriority(task.priority) !== 'none' && <PriorityLabel value={task.priority} className="shrink-0 text-ui-xs" />}
+                  <OpensNote />
                 </button>
               </li>
             ))}
@@ -93,12 +107,12 @@ export default function TodayAgenda({ currentNoteId }) {
             {agenda.reminders.map((reminder) => (
               <li key={`${reminder.noteId}:${reminder.id}`} className="flex items-center gap-2 px-3 py-2.5">
                 <Bell className="mx-2 h-4 w-4 shrink-0 text-accent-text" aria-hidden="true" />
-                <button type="button" onClick={() => openTarget(reminderSourceToKnowledgeTarget(reminder.source))} className="min-w-0 flex-1 text-left">
+                <button type="button" onClick={() => openTarget(reminderSourceToKnowledgeTarget(reminder.source))} className="min-w-0 flex-1 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-surface-hover">
                   <span className="block truncate text-ui-md font-medium text-content">{reminder.title || reminder.sourceLabel}</span>
                   <span className="block truncate text-ui-xs text-content-muted">{reminder.noteTitle} · {formatTime(reminder.datetime)}</span>
                 </button>
-                <button type="button" disabled={updating === `reminder:${reminder.id}`} onClick={() => void changeReminder(reminder, (value) => snoozeReminder(value, 10))} aria-label={`Snooze ${reminder.title || reminder.sourceLabel} for 10 minutes`} className="qn-square-control flex h-9 w-9 items-center justify-center rounded-control text-content-muted hover:bg-surface-hover disabled:opacity-50"><TimerReset className="h-4 w-4" aria-hidden="true" /></button>
-                <button type="button" disabled={updating === `reminder:${reminder.id}`} onClick={() => void changeReminder(reminder, (value) => completeReminder(value))} aria-label={`Complete ${reminder.title || reminder.sourceLabel}`} className="qn-square-control flex h-9 w-9 items-center justify-center rounded-control text-success-text hover:bg-success-soft disabled:opacity-50"><Check className="h-4 w-4" aria-hidden="true" /></button>
+                <IconButton icon={TimerReset} disabled={updating === `reminder:${reminder.id}`} label={`Snooze ${reminder.title || reminder.sourceLabel} for 10 minutes`} onClick={() => void changeReminder(reminder, (value) => snoozeReminder(value, 10), 'Reminder snoozed for 10 minutes')} />
+                <IconButton icon={Check} disabled={updating === `reminder:${reminder.id}`} label={`Complete ${reminder.title || reminder.sourceLabel}`} onClick={() => void changeReminder(reminder, (value) => completeReminder(value), 'Reminder completed')} />
               </li>
             ))}
           </ul>
@@ -113,6 +127,7 @@ export default function TodayAgenda({ currentNoteId }) {
                   <Clock3 className="h-4 w-4 shrink-0 text-content-subtle" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate text-ui-md font-medium text-content">{meeting.title || 'Untitled meeting'}</span>
                   <span className="text-ui-xs tabular-nums text-content-muted">{meeting.noteData?.startTime || 'Time not set'}</span>
+                  <OpensNote />
                 </button>
               </li>
             ))}
@@ -127,6 +142,8 @@ export default function TodayAgenda({ currentNoteId }) {
                 <button type="button" onClick={() => openTarget({ noteId: note.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-hover">
                   <FileText className="h-4 w-4 shrink-0 text-content-subtle" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate text-ui-md text-content">{note.title || 'Untitled note'}</span>
+                  <span className="shrink-0 text-ui-xs text-content-muted">{formatNoteDate(note.updatedAt || note.createdAt, language)}</span>
+                  <OpensNote />
                 </button>
               </li>
             ))}

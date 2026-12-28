@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Button, EmptyState, buttonClasses } from '../ui'
+import { Button, CompleteToggle, EmptyState, IconButton, buttonClasses, useUndoableRemoval } from '../ui'
+import { restoreItem } from '../../lib/restoreItem'
+import { formatDateLabel } from '../../lib/utils'
 import {
   Bell,
   Users,
@@ -13,7 +15,6 @@ import {
   Pause,
   RotateCcw,
   CheckCircle2,
-  Circle,
   MessageSquare,
   Target,
   FileText,
@@ -23,7 +24,7 @@ import {
   User
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { formatDateKey, generateId, parseDateKey } from './noteTypes'
+import { formatDateKey, generateId } from './noteTypes'
 import { useLatestValue } from './useLatestValue'
 import { useEditorDataSync } from './useEditorDataSync'
 import StructuredWorkspaceShell, { WorkspaceTabs } from './StructuredWorkspaceShell'
@@ -152,8 +153,9 @@ export default function MeetingNotesEditor({ data, onChange, note, noteTitle, on
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
   }
 
+  const offerUndo = useUndoableRemoval()
   const update = (field, value) => {
-    setMeetingData(prev => ({ ...prev, [field]: value }))
+    setMeetingData(prev => ({ ...prev, [field]: typeof value === 'function' ? value(prev[field]) : value }))
   }
   const addAttendee = () => {
     if (!newAttendee.trim()) return
@@ -174,7 +176,10 @@ export default function MeetingNotesEditor({ data, onChange, note, noteTitle, on
   }
 
   const removeAttendee = (id) => {
+    const index = meetingData.attendees.findIndex(a => a.id === id)
+    const removed = meetingData.attendees[index]
     update('attendees', meetingData.attendees.filter(a => a.id !== id))
+    offerUndo(`Removed ${removed.name}`, () => update('attendees', (items) => restoreItem(items, removed, index)))
   }
   const addAgendaItem = () => {
     if (!newAgendaItem.topic.trim()) return
@@ -198,7 +203,10 @@ export default function MeetingNotesEditor({ data, onChange, note, noteTitle, on
   }
 
   const removeAgendaItem = (id) => {
+    const index = meetingData.agenda.findIndex(item => item.id === id)
+    const removed = meetingData.agenda[index]
     update('agenda', meetingData.agenda.filter(item => item.id !== id))
+    offerUndo(`Deleted "${removed.topic}"`, () => update('agenda', (items) => restoreItem(items, removed, index)))
   }
 
   const startAgendaTimer = (itemId) => {
@@ -237,7 +245,10 @@ export default function MeetingNotesEditor({ data, onChange, note, noteTitle, on
   }
 
   const removeActionItem = (id) => {
+    const index = meetingData.actionItems.findIndex(item => item.id === id)
+    const removed = meetingData.actionItems[index]
     update('actionItems', meetingData.actionItems.filter(item => item.id !== id))
+    offerUndo(`Deleted "${removed.task}"`, () => update('actionItems', (items) => restoreItem(items, removed, index)))
   }
   const addDecision = () => {
     if (!newDecision.trim()) return
@@ -251,7 +262,10 @@ export default function MeetingNotesEditor({ data, onChange, note, noteTitle, on
   }
 
   const removeDecision = (id) => {
+    const index = meetingData.decisions.findIndex(d => d.id === id)
+    const removed = meetingData.decisions[index]
     update('decisions', meetingData.decisions.filter(d => d.id !== id))
+    offerUndo(`Decision deleted`, () => update('decisions', (items) => restoreItem(items, removed, index)))
   }
   const copyMeetingSummary = async () => {
     const markdown = `# ${noteTitle || 'Meeting Notes'}
@@ -313,7 +327,7 @@ ${meetingData.notes}
       readOnly={readOnly}
       summary={(
         <>
-          <span>{meetingData.date}</span>
+          <span>{formatDateLabel(meetingData.date)}</span>
           <span>{stats.attendees} attendees</span>
           <span>{stats.actionItems - stats.completedActions} open actions</span>
           <span className="qn-meeting-timer">{formatTime(timerSeconds)}</span>
@@ -348,7 +362,7 @@ ${meetingData.notes}
                   aria-label="Meeting date"
                   value={meetingData.date}
                   onChange={(e) => update('date', e.target.value)}
-                  className="w-full rounded-control border border-strong bg-surface-sunken px-4 py-3 text-content outline-none focus:border-accent"
+                  className="w-full rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
                 />
               </div>
               <div>
@@ -361,7 +375,7 @@ ${meetingData.notes}
                   value={meetingData.location}
                   onChange={(e) => update('location', e.target.value)}
                   placeholder="Room / Zoom link..."
-                  className="w-full rounded-control border border-strong bg-surface-sunken px-4 py-3 text-content outline-none focus:border-accent"
+                  className="w-full rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
                 />
               </div>
             </div>
@@ -376,7 +390,7 @@ ${meetingData.notes}
                   aria-label="Meeting start time"
                   value={meetingData.startTime}
                   onChange={(e) => update('startTime', e.target.value)}
-                  className="w-full rounded-control border border-strong bg-surface-sunken px-4 py-3 text-content outline-none focus:border-accent"
+                  className="w-full rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
                 />
               </div>
               <div>
@@ -388,7 +402,7 @@ ${meetingData.notes}
                   aria-label="Meeting end time"
                   value={meetingData.endTime}
                   onChange={(e) => update('endTime', e.target.value)}
-                  className="w-full rounded-control border border-strong bg-surface-sunken px-4 py-3 text-content outline-none focus:border-accent"
+                  className="w-full rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
                 />
               </div>
             </div>
@@ -404,10 +418,11 @@ ${meetingData.notes}
                 onChange={(e) => setNewAttendee(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addAttendee()}
                 placeholder="Add attendee..."
-                className="flex-1 rounded-control border border-strong bg-surface-sunken px-4 py-3 text-content outline-none focus:border-accent"
+                className="flex-1 rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
               />
               <button
                 onClick={addAttendee}
+                disabled={!newAttendee.trim()}
                 className={buttonClasses({ variant: 'primary' })}
               >
                 <Plus className="w-5 h-5" />
@@ -433,17 +448,11 @@ ${meetingData.notes}
                         : 'bg-surface-sunken border-subtle'
                     }`}
                   >
-                    <button
+                    <CompleteToggle
+                      completed={attendee.present}
+                      label={attendee.present ? `Mark ${attendee.name} absent` : `Mark ${attendee.name} present`}
                       onClick={() => updateAttendee(attendee.id, { present: !attendee.present })}
-                      aria-label={attendee.present ? `Mark ${attendee.name} absent` : `Mark ${attendee.name} present`}
-                      className="flex-shrink-0"
-                    >
-                      {attendee.present ? (
-                        <CheckCircle2 className="h-6 w-6 text-success-text" />
-                      ) : (
-                        <Circle className="w-6 h-6 text-content-subtle" />
-                      )}
-                    </button>
+                    />
                     
                     <div className="w-10 h-10 rounded-full bg-accent-soft text-accent-text flex items-center justify-center font-medium">
                       {attendee.name.charAt(0).toUpperCase()}
@@ -461,13 +470,7 @@ ${meetingData.notes}
                       />
                     </div>
                     
-                    <button
-                      onClick={() => removeAttendee(attendee.id)}
-                      aria-label={`Remove ${attendee.name}`}
-                      className="p-2 rounded-lg hover:bg-surface-sunken dark:hover:bg-surface-sunken text-content-subtle hover:text-red-500"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <IconButton icon={Trash2} size="sm" tone="remove" label={`Remove ${attendee.name}`} onClick={() => removeAttendee(attendee.id)} />
                   </div>
                 ))
               )}
@@ -516,6 +519,7 @@ ${meetingData.notes}
                 />
                 <button
                   onClick={addAgendaItem}
+                  disabled={!newAgendaItem.topic.trim()}
                   className={buttonClasses({ variant: 'primary' })}
                 >
                   <Plus className="w-4 h-4" />
@@ -545,17 +549,11 @@ ${meetingData.notes}
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <button
+                      <CompleteToggle
+                        completed={item.completed}
+                        label={item.completed ? `Mark ${item.topic} incomplete` : `Complete ${item.topic}`}
                         onClick={() => updateAgendaItem(item.id, { completed: !item.completed })}
-                        aria-label={item.completed ? `Mark ${item.topic} incomplete` : `Complete ${item.topic}`}
-                        className="flex-shrink-0 mt-1"
-                      >
-                        {item.completed ? (
-                          <CheckCircle2 className="h-5 w-5 text-success-text" />
-                        ) : (
-                          <Circle className="w-5 h-5 text-content-subtle" />
-                        )}
-                      </button>
+                      />
                       
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
@@ -582,32 +580,22 @@ ${meetingData.notes}
                           value={item.notes}
                           onChange={(e) => updateAgendaItem(item.id, { notes: e.target.value })}
                           placeholder="Add notes for this topic..."
-                          className="w-full px-3 py-2 rounded-lg bg-surface-sunken dark:bg-surface-sunken border border-subtle outline-none text-sm resize-none"
+                          className="w-full px-3 py-2 rounded-lg bg-surface-raised border border-strong outline-none focus:border-accent text-sm resize-none"
                           rows={2}
                         />
                       </div>
                       
                       <div className="flex flex-col gap-1">
                         {!item.completed && (
-                          <button
+                          <IconButton
+                            icon={currentAgendaItem === item.id ? Pause : Play}
+                            size="sm"
+                            variant={currentAgendaItem === item.id ? 'danger-ghost' : 'ghost'}
+                            label={currentAgendaItem === item.id ? `Stop timer for ${item.topic}` : `Start timer for ${item.topic}`}
                             onClick={() => currentAgendaItem === item.id ? stopAgendaTimer() : startAgendaTimer(item.id)}
-                            aria-label={currentAgendaItem === item.id ? `Stop timer for ${item.topic}` : `Start timer for ${item.topic}`}
-                            className={`p-2 rounded-lg ${
- currentAgendaItem === item.id
- ? 'bg-red-100 text-red-600 hover:bg-red-200'
-                                : 'bg-accent-soft text-accent-text hover:bg-blue-200'
-                            }`}
-                          >
-                            {currentAgendaItem === item.id ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                          </button>
+                          />
                         )}
-                        <button
-                          onClick={() => removeAgendaItem(item.id)}
-                          aria-label={`Delete ${item.topic}`}
-                          className="p-2 rounded-lg hover:bg-surface-hover text-content-subtle hover:text-red-500"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <IconButton icon={Trash2} size="sm" tone="remove" label={`Delete ${item.topic}`} onClick={() => removeAgendaItem(item.id)} />
                       </div>
                     </div>
                   </div>
@@ -623,7 +611,7 @@ ${meetingData.notes}
               value={meetingData.notes}
               onChange={(e) => update('notes', e.target.value)}
               placeholder="Take meeting notes here..."
-              className="h-[400px] w-full resize-none rounded-control border border-strong bg-surface-sunken px-4 py-3 text-content outline-none focus:border-accent"
+              className="h-[400px] w-full resize-none rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
             />
           </div>
         )}
@@ -668,6 +656,7 @@ ${meetingData.notes}
                 </select>
                 <button
                   onClick={addActionItem}
+                  disabled={!newActionItem.task.trim()}
                   className={buttonClasses({ variant: 'primary' })}
                 >
                   <Plus className="w-4 h-4" />
@@ -694,16 +683,11 @@ ${meetingData.notes}
                         : 'bg-surface-raised border-subtle'
                     }`}
                   >
-                    <button
+                    <CompleteToggle
+                      completed={item.completed}
+                      label={item.completed ? `Mark ${item.task} incomplete` : `Complete ${item.task}`}
                       onClick={() => updateActionItem(item.id, { completed: !item.completed })}
-                      aria-label={item.completed ? `Mark ${item.task} incomplete` : `Complete ${item.task}`}
-                    >
-                      {item.completed ? (
-                        <CheckCircle2 className="h-6 w-6 text-success-text" />
-                      ) : (
-                        <Circle className="w-6 h-6 text-content-subtle" />
-                      )}
-                    </button>
+                    />
                     
                     <div className="flex-1">
                       <div className={item.completed ? 'line-through text-content-subtle' : 'text-content'}>
@@ -719,7 +703,7 @@ ${meetingData.notes}
                         {item.dueDate && (
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
-                            {parseDateKey(item.dueDate).toLocaleDateString('en-US')}
+                            {formatDateLabel(item.dueDate)}
                           </span>
                         )}
                       </div>
@@ -750,13 +734,7 @@ ${meetingData.notes}
                         <ExternalLink className="h-4 w-4" aria-hidden="true" />
                       </button>
                     )}
-                    <button
-                      onClick={() => removeActionItem(item.id)}
-                      aria-label={`Delete ${item.task}`}
-                      className="p-2 rounded-lg hover:bg-surface-hover text-content-subtle hover:text-red-500"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <IconButton icon={Trash2} size="sm" tone="remove" label={`Delete ${item.task}`} onClick={() => removeActionItem(item.id)} />
                   </div>
                 ))
               )}
@@ -773,10 +751,11 @@ ${meetingData.notes}
                 onChange={(e) => setNewDecision(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addDecision()}
                 placeholder="Record a decision made..."
-                className="flex-1 rounded-control border border-strong bg-surface-sunken px-4 py-3 text-content outline-none focus:border-accent"
+                className="flex-1 rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
               />
               <button
                 onClick={addDecision}
+                disabled={!newDecision.trim()}
                 className={buttonClasses({ variant: 'primary' })}
               >
                 <Plus className="w-5 h-5" />
@@ -817,13 +796,7 @@ ${meetingData.notes}
                         <ExternalLink className="h-4 w-4" aria-hidden="true" />
                       </button>
                     )}
-                    <button
-                      onClick={() => removeDecision(decision.id)}
-                      aria-label={`Delete decision ${index + 1}`}
-                      className="p-2 rounded-lg hover:bg-accent-soft dark:hover:bg-amber-800/50 text-accent-text hover:text-red-500"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <IconButton icon={Trash2} size="sm" tone="remove" label={`Delete decision ${index + 1}`} onClick={() => removeDecision(decision.id)} />
                   </div>
                 ))
               )}

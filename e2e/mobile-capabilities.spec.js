@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { collectErrors, dragTouch, expectNoHorizontalOverflow, pinchTouch, signIn } from './helpers'
+import { collectErrors, dragTouch, expectNoHorizontalOverflow, openCreatedNote, pinchTouch, signIn } from './helpers'
 
 const createSpatialWorkspace = async (page, kind, title) => {
   await page.getByRole('button', { name: 'Create workspace' }).click()
@@ -9,7 +9,7 @@ const createSpatialWorkspace = async (page, kind, title) => {
     .click()
   await dialog.getByLabel('Note title').fill(title)
   await dialog.getByRole('button', { name: /^Create / }).click()
-  await page.locator('.note-card', { hasText: title }).click()
+  await openCreatedNote(page, title)
 }
 
 const spatialObjects = (page, title) => page.evaluate(async (noteTitle) => {
@@ -249,6 +249,7 @@ test.describe('mobile capability parity', () => {
     await signIn(page)
     await page.locator('.note-card', { hasText: 'Welcome to QuickNotes' }).click()
     await page.getByRole('button', { name: 'More actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Note details' }).click()
 
     const details = page.getByRole('dialog', { name: 'Note details' })
@@ -262,6 +263,7 @@ test.describe('mobile capability parity', () => {
     await expect(page.getByLabel('Note title')).toBeVisible()
 
     await page.getByRole('button', { name: 'More actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'More', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Note details' }).click()
     await expect(details).toBeVisible()
     await page.setViewportSize({ width: 900, height: 844 })

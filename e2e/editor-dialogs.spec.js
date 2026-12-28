@@ -255,7 +255,7 @@ test.describe('editor productivity objects', () => {
     await page.getByRole('button', { name: 'Checklist options' }).click()
     const options = page.getByRole('dialog', { name: 'Checklist options' })
     await options.getByRole('button', { name: 'Circle checkbox' }).click()
-    await options.getByRole('button', { name: 'blue tick colour' }).click()
+    await options.getByRole('button', { name: 'blue tick color' }).click()
     await page.keyboard.press('Escape')
 
     await page.getByRole('button', { name: 'Create checklist with current style' }).click()
@@ -407,7 +407,7 @@ test.describe('editor productivity objects', () => {
     await expect(item).toHaveClass(/task-item/)
     await page.getByRole('button', { name: 'Checklist options' }).click()
     await options.getByRole('button', { name: 'Circle checkbox' }).click()
-    await options.getByRole('button', { name: 'purple tick colour' }).click()
+    await options.getByRole('button', { name: 'purple tick color' }).click()
     await options.getByLabel('Size').selectOption('large')
     await options.getByLabel('Completed text').selectOption('keep')
 
@@ -433,12 +433,12 @@ test.describe('editor productivity objects', () => {
     await page.getByRole('button', { name: 'Checklist options' }).click()
     let options = page.getByRole('dialog', { name: 'Checklist options' })
     const circle = options.getByRole('button', { name: 'Circle checkbox' })
-    const blue = options.getByRole('button', { name: 'blue tick colour' })
+    const blue = options.getByRole('button', { name: 'blue tick color' })
     await circle.click()
     await blue.click()
     await expect(circle).toHaveAttribute('aria-pressed', 'true')
     await expect(blue).toHaveAttribute('aria-pressed', 'true')
-    await expect(options.getByRole('status')).toContainText('New checklist items will use blue tick colour')
+    await expect(options.getByRole('status')).toContainText('New checklist items will use blue tick color')
     await options.getByRole('button', { name: 'Create checklist' }).click()
 
     const items = editor.locator('li[data-type="taskItem"]')
@@ -457,7 +457,7 @@ test.describe('editor productivity objects', () => {
     options = page.getByRole('dialog', { name: 'Checklist options' })
     await expect(options.getByText('2 selected items', { exact: true })).toBeVisible()
     await options.getByRole('button', { name: 'Square checkbox' }).click()
-    await options.getByRole('button', { name: 'rose tick colour' }).click()
+    await options.getByRole('button', { name: 'rose tick color' }).click()
 
     await expect(items).toHaveCount(2)
     await expect(items.nth(0)).toHaveAttribute('data-checkbox-style', 'square')

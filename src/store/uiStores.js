@@ -128,6 +128,9 @@ export const useUIStore = create(
   setMultiSelectMode: (mode) => set({ multiSelectMode: mode, selectedNoteIds: [] }),
   setShortcutsModalOpen: (open) => set({ shortcutsModalOpen: open }),
   setNoteTypesModalOpen: (open) => set({ noteTypesModalOpen: open }),
+  // The day or week a journal or planner should turn to once it is open.
+  datedPageTarget: null,
+  setDatedPageTarget: (target) => set({ datedPageTarget: target }),
   setTasksViewOpen: (open) => set({ tasksViewOpen: open }),
   setTodayAgendaOpen: (open) => set({ todayAgendaOpen: open }),
   openTodayAgenda: () => set((state) => ({ todayViewToken: state.todayViewToken + 1 })),

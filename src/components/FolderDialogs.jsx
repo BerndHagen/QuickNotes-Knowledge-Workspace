@@ -100,12 +100,12 @@ function ColorGrid({ value, onChange, labelledBy }) {
             type="button"
             role="radio"
             aria-checked={selected}
-            aria-label={`Colour ${color}`}
+            aria-label={`Color ${color}`}
             title={color}
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(color)}
             onKeyDown={(event) => handleRadioNavigation(event, folderColors, index, onChange)}
-            className="qn-folder-colour flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-fast hover:scale-105"
+            className="qn-folder-colour flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-fast hover:bg-surface-active"
           >
             <span
               className={`flex h-6 w-6 items-center justify-center rounded-full ${

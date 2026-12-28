@@ -20,7 +20,7 @@ const FIELD_OPTIONS = [
   { value: SMART_VIEW_FIELDS.NOTE_TYPE, label: 'Workspace type' },
   { value: SMART_VIEW_FIELDS.TITLE, label: 'Title' },
   { value: SMART_VIEW_FIELDS.TEXT, label: 'Title, body or fields' },
-  { value: SMART_VIEW_FIELDS.STARRED, label: 'Favourite' },
+  { value: SMART_VIEW_FIELDS.STARRED, label: 'Favorite' },
   { value: SMART_VIEW_FIELDS.PINNED, label: 'Pinned' },
   { value: SMART_VIEW_FIELDS.TASKS, label: 'Tasks' },
   { value: SMART_VIEW_FIELDS.REMINDER, label: 'Reminder' },
@@ -220,7 +220,7 @@ export default function SmartViewModal() {
             <Input ref={nameRef} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="Recent project notes" />
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-ui-sm font-medium text-content-muted">Colour</span>
+            <span className="mb-1.5 block text-ui-sm font-medium text-content-muted">Color</span>
             <input type="color" value={color} onChange={(event) => setColor(event.target.value)} className="h-9 w-full cursor-pointer rounded-control border border-subtle bg-input p-1" />
           </label>
         </div>

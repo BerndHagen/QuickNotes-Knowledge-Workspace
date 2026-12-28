@@ -175,7 +175,7 @@ export default function KeyboardShortcutsModal() {
       open={shortcutsModalOpen}
       onClose={() => setShortcutsModalOpen(false)}
       title={t('sidebar.shortcuts', 'Keyboard shortcuts')}
-      description="View and customise shortcuts for this device."
+      description="View and customize shortcuts for this device."
       icon={Keyboard}
       size="xl"
       initialFocusRef={firstFieldRef}

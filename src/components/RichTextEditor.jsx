@@ -44,24 +44,17 @@ import {
   Heading2,
   Link as LinkIcon,
   Highlighter,
-  Undo,
-  Redo,
   FileCode,
   Minus,
   AlignLeft,
   Underline as UnderlineIcon,
   Table as TableIcon,
-  Scissors,
-  Copy,
-  ClipboardPaste,
-  MousePointer2,
   CaseSensitive,
   Calendar,
   Info,
   FilePlus2,
 } from 'lucide-react'
 import { debounce } from '../lib/utils'
-import { formatShortcut } from '../lib/shortcuts'
 import { useUIStore } from '../store'
 import { useEditorSettings } from './EditorSettingsModal'
 import { DEFAULT_EDITOR_FONT } from '../lib/editorFonts'
@@ -73,10 +66,9 @@ import { paperStyles } from '../lib/paperStyles'
 import { PaperSurface } from './workspace/WorkspaceSurface'
 import toast from 'react-hot-toast'
 import {
-  Menu,
-  MenuItem,
-  MenuSeparator,
+  TextEditMenu,
 } from './ui'
+import { hasDesktopTextMenu, onDesktopTextMenu, runDesktopTextCommand } from '../lib/desktopTextMenu'
 
 const lowlight = createLowlight(common)
 const EditorToolbar = lazy(() => import('./editor/EditorToolbar'))
@@ -356,11 +348,17 @@ export default function RichTextEditor({
   const [typingEpoch, setTypingEpoch] = useState(0)
   const [mobileToolbarOpen, setMobileToolbarOpen] = useState(true)
   const [editorMenuPoint, setEditorMenuPoint] = useState(null)
+  const [editorMenuSpelling, setEditorMenuSpelling] = useState(null)
   const [slashMenu, setSlashMenu] = useState(null)
   const [activeRibbonTab, setActiveRibbonTab] = useState('home')
   const [drawTool, setDrawTool] = useState(null)
   const editorContainerRef = useRef(null)
   const workbenchRef = useRef(null)
+  useEffect(() => onDesktopTextMenu(({ target, point, context }) => {
+    if (!workbenchRef.current?.contains(target)) return
+    setEditorMenuSpelling(context)
+    setEditorMenuPoint(point)
+  }), [])
   const [pageLayoutWidth, setPageLayoutWidth] = useState(0)
   const isInternalUpdate = useRef(false)
   const lastKnownContent = useRef(content)
@@ -918,11 +916,6 @@ export default function RichTextEditor({
     }
   }
 
-  const runEditorMenuAction = async (action) => {
-    closeEditorMenu()
-    await action()
-  }
-
   return (
     <div
       className="relative flex h-full min-h-0 flex-col"
@@ -998,8 +991,11 @@ export default function RichTextEditor({
           ref={workbenchRef}
           data-editor-canvas
           onContextMenu={(event) => {
-            event.preventDefault()
             event.stopPropagation()
+            // On the desktop the event goes on to Chromium, which answers with
+            // the spelling suggestions; the menu opens once, complete.
+            if (hasDesktopTextMenu()) return
+            event.preventDefault()
             setEditorMenuPoint({ x: event.clientX, y: event.clientY })
           }}
           className="qn-editor-workbench relative flex-1 overflow-y-auto"
@@ -1057,63 +1053,35 @@ export default function RichTextEditor({
         </button>
       )}
 
-      <Menu
-        open={Boolean(editorMenuPoint)}
+      <TextEditMenu
         point={editorMenuPoint}
         onClose={closeEditorMenu}
         label="Editor actions"
-        width={220}
-      >
-        <MenuItem
-          icon={Undo}
-          shortcut={formatShortcut({ key: 'z', ctrl: true })}
-          disabled={readOnly || !editor.can().undo()}
-          onClick={() => runEditorMenuAction(() => editor.chain().focus().undo().run())}
-        >
-          Undo
-        </MenuItem>
-        <MenuItem
-          icon={Redo}
-          shortcut={formatShortcut({ key: 'y', ctrl: true })}
-          disabled={readOnly || !editor.can().redo()}
-          onClick={() => runEditorMenuAction(() => editor.chain().focus().redo().run())}
-        >
-          Redo
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          icon={Scissors}
-          shortcut={formatShortcut({ key: 'x', ctrl: true })}
-          disabled={readOnly || !hasSelection}
-          onClick={() => runEditorMenuAction(() => copySelection({ cut: true }))}
-        >
-          Cut
-        </MenuItem>
-        <MenuItem
-          icon={Copy}
-          shortcut={formatShortcut({ key: 'c', ctrl: true })}
-          disabled={!hasSelection}
-          onClick={() => runEditorMenuAction(copySelection)}
-        >
-          Copy
-        </MenuItem>
-        <MenuItem
-          icon={ClipboardPaste}
-          shortcut={formatShortcut({ key: 'v', ctrl: true })}
-          disabled={readOnly || !navigator.clipboard?.readText}
-          onClick={() => runEditorMenuAction(pasteClipboard)}
-        >
-          Paste
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          icon={MousePointer2}
-          shortcut={formatShortcut({ key: 'a', ctrl: true })}
-          onClick={() => runEditorMenuAction(() => editor.chain().focus().selectAll().run())}
-        >
-          Select all
-        </MenuItem>
-      </Menu>
+        spelling={readOnly ? null : editorMenuSpelling}
+        can={{
+          undo: !readOnly && editor.can().undo(),
+          redo: !readOnly && editor.can().redo(),
+          cut: !readOnly && hasSelection,
+          copy: hasSelection,
+          paste: !readOnly && Boolean(navigator.clipboard?.readText),
+          selectAll: true,
+        }}
+        run={(command, value) => {
+          if (command === 'undo') return editor.chain().focus().undo().run()
+          if (command === 'redo') return editor.chain().focus().redo().run()
+          if (command === 'selectAll') return editor.chain().focus().selectAll().run()
+          // The desktop performs the real clipboard commands, which keep
+          // formatting and pictures; a browser page may only move plain text.
+          if (hasDesktopTextMenu()) {
+            editor.commands.focus()
+            return runDesktopTextCommand(command, value)
+          }
+          if (command === 'cut') return copySelection({ cut: true })
+          if (command === 'copy') return copySelection()
+          if (command === 'paste') return pasteClipboard()
+          return undefined
+        }}
+      />
     </div>
   )
 }

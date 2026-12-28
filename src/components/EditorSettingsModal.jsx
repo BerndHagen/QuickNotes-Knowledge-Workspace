@@ -318,7 +318,7 @@ export default function EditorSettingsModal() {
               </Select>
               </div>
               <div>
-                <label htmlFor="editor-checkbox-colour" className="mb-2 block text-sm font-medium text-content-muted">Tick colour</label>
+                <label htmlFor="editor-checkbox-colour" className="mb-2 block text-sm font-medium text-content-muted">Tick color</label>
                 <Select id="editor-checkbox-colour" value={settings.defaultCheckboxColor} onChange={(e) => handleSettingChange('defaultCheckboxColor', e.target.value)}>
                   <option value="accent">QuickNotes teal</option>
                   <option value="blue">Blue</option>

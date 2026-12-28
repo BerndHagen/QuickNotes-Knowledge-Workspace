@@ -1,3 +1,5 @@
+import { startDatedNote } from './datedPages'
+
 const VARIABLE_PATTERN = /\{\{(title|date|time)\}\}/g
 
 const formatDate = (date) => {
@@ -42,7 +44,7 @@ export const createNoteInputFromTemplate = (template, title, now = new Date()) =
     title: resolvedTitle,
     content: applyTemplateVariables(template?.content || '', variables),
     noteType: template?.noteType || 'standard',
-    noteData: transformJsonStrings(template?.noteData ?? null, variables),
+    noteData: startDatedNote(template?.noteType, transformJsonStrings(template?.noteData ?? null, variables), now),
     tags: Array.isArray(template?.tags) ? [...template.tags] : [],
   }
 }

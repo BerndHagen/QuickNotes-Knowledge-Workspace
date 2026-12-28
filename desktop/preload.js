@@ -32,6 +32,20 @@ contextBridge.exposeInMainWorld('quicknotesDesktop', Object.freeze({
     },
   }),
 
+  /**
+   * Right-click in text. Chromium reports what is possible at that point; the
+   * workspace draws the menu and names one of a fixed set of edits in return.
+   */
+  textMenu: Object.freeze({
+    onOpen: (listener) => {
+      if (typeof listener !== 'function') return () => {}
+      const handler = (_event, context) => listener(context)
+      ipcRenderer.on('desktop:text-menu', handler)
+      return () => ipcRenderer.removeListener('desktop:text-menu', handler)
+    },
+    run: (command, value) => ipcRenderer.invoke('desktop:text-command', { command, value }),
+  }),
+
   /** Application updates: a downloaded update installs on `installUpdate()`. */
   updates: Object.freeze({
     getState: () => ipcRenderer.invoke('desktop:update-state'),

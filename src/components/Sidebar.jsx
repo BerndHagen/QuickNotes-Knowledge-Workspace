@@ -90,7 +90,7 @@ function SectionHeader({ label, expanded, onToggle, action }) {
   )
 }
 
-/** Icon control tuned for the dark rail. */
+/** The rail's only icon control; every icon on it answers the pointer alike. */
 function NavIconButton({ icon: Icon, label, onClick, className = '' }) {
   return (
     <button
@@ -98,7 +98,7 @@ function NavIconButton({ icon: Icon, label, onClick, className = '' }) {
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`qn-square-control inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-nav-subtle transition-colors duration-fast hover:text-nav-text ${Icon === Plus ? 'qn-nav-add' : 'hover:bg-nav-hover'} ${className}`}
+      className={`qn-square-control inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-nav-subtle transition-colors duration-fast hover:bg-nav-active hover:text-nav-text ${className}`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
     </button>
@@ -230,7 +230,8 @@ export default function Sidebar({ onNavigate }) {
 
   const accountName = user?.username || user?.user_metadata?.username || 'Account'
   const accountDetail = user?.isLocal ? t('auth.localWorkspace', 'Saved on this device') : user?.email
-  const isAllNotes = !selectedFolderId && !selectedTagFilter && !selectedSmartViewId
+  // Today is a page of its own, so the list beside it is not marked as well.
+  const isAllNotes = !todayAgendaOpen && !selectedFolderId && !selectedTagFilter && !selectedSmartViewId
   const cloudEnabled = isBackendConfigured()
 
   const openToday = () => {

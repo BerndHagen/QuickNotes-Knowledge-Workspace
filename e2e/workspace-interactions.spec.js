@@ -43,7 +43,7 @@ test('uses consistent plus controls, previews and clipboard actions in both them
     await page.evaluate((value) => document.documentElement.classList.toggle('dark', value), dark)
     const add = project.getByRole('button', { name: 'Add task to Backlog' })
     await add.hover()
-    const styles = await page.locator('button:not(.qn-nav-add):has(> svg.lucide-plus):visible').evaluateAll((buttons) => buttons.map((button) => {
+    const styles = await page.locator('button:not(.qn-nav-surface *):has(> svg.lucide-plus):visible').evaluateAll((buttons) => buttons.map((button) => {
       const style = getComputedStyle(button)
       const reference = document.createElement('span')
       reference.style.border = '1px solid var(--qn-border-subtle)'
@@ -61,20 +61,23 @@ test('uses consistent plus controls, previews and clipboard actions in both them
     }))
     expect(styles.length).toBeGreaterThan(3)
     for (const style of styles) expect(style).toEqual({ borders: ['1px', '1px', '1px', '1px'], colorMatches: true, borderMatches: true, shadow: 'none' })
-    const navigationAdds = page.getByRole('navigation', { name: 'Workspace', exact: true }).locator('.qn-nav-add')
-    await expect(navigationAdds).toHaveCount(2)
-    for (const icon of await navigationAdds.all()) {
+    // Every icon control on the rail is one kind: the section adds and the tag
+    // settings rest without a surface and share the same one on hover.
+    const rail = page.getByRole('navigation', { name: 'Workspace', exact: true })
+    const railIcons = ['New smart view', 'Create New Folder', 'Manage Tags']
+      .map((name) => rail.getByRole('button', { name, exact: true }))
+    const surfaces = new Set()
+    for (const icon of railIcons) {
+      await icon.scrollIntoViewIfNeeded()
       await page.mouse.move(0, 0)
       await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(icon).toHaveCSS('border-width', '0px')
       await icon.hover()
-      await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      await expect(icon).toHaveCSS('box-shadow', 'none')
-      await page.mouse.down()
-      await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      await page.mouse.move(0, 0)
-      await page.mouse.up()
+      await expect(icon).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await icon.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)))
+      surfaces.add(await icon.evaluate((node) => getComputedStyle(node).backgroundColor))
     }
+    expect(surfaces.size).toBe(1)
     await project.getByRole('tab', { name: /^Board/i }).focus()
     await expect(project).toHaveCSS('outline-width', '1px')
     await page.locator('.note-card', { hasText: 'Clipboard and preview project' }).hover()
@@ -89,6 +92,7 @@ test('uses consistent plus controls, previews and clipboard actions in both them
   await page.setViewportSize({ width: 390, height: 844 })
   if (!await project.isVisible()) await page.locator('.note-card', { hasText: 'Clipboard and preview project' }).click()
   await page.getByRole('button', { name: 'More actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Copy content', exact: true }).click()
   await expect.poll(readClipboard).toContain(description)
   await expectNoHorizontalOverflow(page)

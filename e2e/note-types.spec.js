@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { collectErrors, expectNoHorizontalOverflow, signIn } from './helpers'
+import { collectErrors, expectNoHorizontalOverflow, signIn, openCreatedNote } from './helpers'
 
 const formatViolations = (violations) =>
   violations
@@ -192,7 +192,7 @@ test.describe('focused note types', () => {
       const mobileTitle = `Mobile ${definition.title}`
       await dialog.getByLabel('Note title').fill(mobileTitle)
       await dialog.getByRole('button', { name: /^Create / }).click()
-      await page.locator('.note-card', { hasText: mobileTitle }).click()
+      await openCreatedNote(page, mobileTitle)
 
       const editor = page.locator(definition.className)
       await expect(editor).toBeVisible()

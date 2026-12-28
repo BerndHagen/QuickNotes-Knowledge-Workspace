@@ -15,19 +15,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Workspace add controls use a raised surface. Navigation keeps plain icons. */
-button:not(.qn-nav-add):has(> svg.lucide-plus) {
+/* Workspace add controls use a raised surface. The navigation rail
+   has its own icon control (NavIconButton), so nothing here applies to it. */
+button:not(.qn-nav-surface *, .qn-menu *, .qn-weekly-add *):has(> svg.lucide-plus) {
   border: 1px solid var(--qn-border-subtle) !important;
   background: var(--qn-surface-raised) !important;
   color: var(--qn-text) !important;
   box-shadow: none !important;
 }
 
-button:not(.qn-nav-add):has(> svg.lucide-plus):enabled:hover {
+button:not(.qn-nav-surface *, .qn-menu *, .qn-weekly-add *):has(> svg.lucide-plus):enabled:hover {
   background: var(--qn-surface-hover) !important;
 }
 
-button:not(.qn-nav-add):has(> svg.lucide-plus):enabled:active {
+button:not(.qn-nav-surface *, .qn-menu *, .qn-weekly-add *):has(> svg.lucide-plus):enabled:active {
   background: var(--qn-surface-active) !important;
 }
 
@@ -35,8 +36,287 @@ button:has(> svg.lucide-plus):disabled {
   opacity: 0.5;
 }
 
-.qn-nav-add {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+/* Priority: flag, hue and word always appear together. */
+.qn-priority {
+  --qn-priority-color: var(--qn-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--qn-priority-color);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qn-priority > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.qn-priority:not([data-priority='none']) > svg {
+  fill: currentColor;
+}
+
+.qn-priority[data-priority='none'] {
+  font-weight: 500;
+}
+
+.qn-priority[data-priority='high'] {
+  --qn-priority-color: var(--qn-danger-text);
+}
+
+.qn-priority[data-priority='medium'] {
+  --qn-priority-color: var(--qn-warning-text);
+}
+
+.qn-priority[data-priority='low'] {
+  --qn-priority-color: var(--qn-info-text);
+}
+
+/* The same amber as a medium task, because it is the same kind of mark. */
+.qn-goal-priority,
+.qn-goal-priority:hover {
+  background: var(--qn-warning-soft);
+  color: var(--qn-warning-text);
+}
+
+.qn-goal-priority > svg {
+  fill: currentColor;
+}
+
+/* Fixed width, so priorities line up as a column down the list. */
+.qn-priority-control {
+  display: inline-flex;
+  width: 88px;
+  height: var(--qn-control-sm);
+  align-items: center;
+  padding-inline: 8px;
+  border: 1px solid var(--qn-border-subtle);
+  border-radius: var(--qn-radius-control);
+  background: var(--qn-surface-raised);
+  font-size: 12px;
+  transition: background-color var(--qn-duration-fast) var(--qn-ease), border-color var(--qn-duration-fast) var(--qn-ease);
+}
+
+.qn-priority-control[data-priority='high'] {
+  border-color: var(--qn-danger-border);
+  background: var(--qn-danger-soft);
+}
+
+.qn-priority-control[data-priority='medium'] {
+  border-color: var(--qn-warning-border);
+  background: var(--qn-warning-soft);
+}
+
+.qn-priority-control[data-priority='low'] {
+  border-color: var(--qn-info-border);
+  background: var(--qn-info-soft);
+}
+
+.qn-priority-control:hover,
+.qn-priority-control[aria-expanded='true'] {
+  border-color: var(--qn-border-strong);
+  background: linear-gradient(var(--qn-surface-hover), var(--qn-surface-hover)) var(--qn-surface-raised);
+}
+
+/* Phones hide the row's controls; the priority then stays in the details. */
+.qn-priority-summary {
+  display: none;
+  font-size: 11px;
+}
+
+.qn-complete-toggle {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--qn-radius-control);
+  color: var(--qn-text-subtle);
+  transition: background-color var(--qn-duration-fast) var(--qn-ease), color var(--qn-duration-fast) var(--qn-ease);
+}
+
+.qn-complete-toggle > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.qn-complete-toggle--sm {
+  width: 26px;
+  height: 26px;
+}
+
+.qn-complete-toggle--sm > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.qn-complete-toggle[data-completed] {
+  color: var(--qn-success-text);
+}
+
+.qn-complete-toggle:enabled:hover {
+  background: var(--qn-accent-soft-hover);
+  color: var(--qn-accent-text);
+}
+
+.qn-complete-toggle[data-completed]:enabled:hover {
+  background: var(--qn-success-soft);
+  color: var(--qn-success-text);
+}
+
+@media (max-width: 640px) {
+  .qn-priority-summary { display: inline-flex; }
+}
+
+/* A row that is wider than its space, with an arrow where something is cut off. */
+.qn-scroll-strip {
+  position: relative;
+  min-width: 0;
+}
+
+.qn-scroll-strip > :first-child {
+  scrollbar-width: none;
+}
+
+.qn-scroll-strip > :first-child::-webkit-scrollbar {
+  display: none;
+}
+
+.qn-scroll-strip > .qn-scroll-strip-more {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 1px;
+  display: inline-flex;
+  width: 30px;
+  min-width: 30px !important;
+  min-height: 0 !important;
+  align-items: center;
+  justify-content: center;
+  background: var(--qn-surface-raised);
+  color: var(--qn-text-muted);
+}
+
+.qn-scroll-strip-more[data-side='before'] {
+  left: 0;
+  border-right: 1px solid var(--qn-border-subtle);
+}
+
+.qn-scroll-strip-more[data-side='after'] {
+  right: 0;
+  border-left: 1px solid var(--qn-border-subtle);
+}
+
+.qn-scroll-strip > .qn-scroll-strip-more:hover {
+  background: linear-gradient(var(--qn-surface-hover), var(--qn-surface-hover)) var(--qn-surface-raised);
+  color: var(--qn-text);
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .qn-scroll-strip > .qn-scroll-strip-more {
+    width: 44px;
+    min-width: 44px !important;
+  }
+}
+
+/* Without a pointer to reveal them, a note's actions get space of their own
+   instead of lying on its text. The menu also holds the favorite command. */
+@media (max-width: 767px), (hover: none) {
+  .qn-card-actions {
+    top: 4px;
+    right: 4px;
+    background: transparent;
+    padding: 0;
+    pointer-events: auto;
+    opacity: 1;
+  }
+
+  .qn-card-actions .qn-card-action--star {
+    display: none;
+  }
+
+  .note-card {
+    padding-right: 3.25rem;
+  }
+
+  .note-card > :first-child {
+    padding-right: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  /* One line per task: its two buttons sit beside the text, not below it. */
+  .qn-type-todo .qn-task-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .qn-type-todo .qn-task-actions {
+    width: auto;
+    gap: 0;
+    overflow: visible;
+  }
+}
+
+/* The menu of a note on a phone. */
+.qn-menu-sheet-backdrop {
+  position: fixed;
+  z-index: var(--qn-z-dropdown, 60);
+  inset: 0;
+  background: var(--qn-overlay);
+}
+
+.qn-menu--sheet {
+  position: fixed;
+  z-index: var(--qn-z-dropdown, 60);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 85dvh;
+  padding: 8px 8px max(12px, env(safe-area-inset-bottom));
+  border-width: 1px 0 0;
+  border-radius: 12px 12px 0 0;
+}
+
+.qn-menu--sheet > [role='menuitem'] {
+  min-height: 46px;
+  gap: 14px;
+  padding-inline: 12px;
+  font-size: 16px;
+}
+
+.qn-sheet-quick {
+  display: flex;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--qn-border-subtle);
+}
+
+.qn-sheet-quick button {
+  display: flex;
+  min-width: 0;
+  height: 62px;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: var(--qn-radius-control);
+  color: var(--qn-text-muted);
+  font-size: 13px;
+}
+
+.qn-sheet-quick button:hover {
+  background: var(--qn-surface-hover);
+}
+
+.qn-sheet-quick button[data-active] {
+  color: var(--qn-accent-text);
+}
+
+.qn-sheet-quick button[data-active] svg {
+  fill: currentColor;
 }

@@ -672,6 +672,16 @@
   .qn-spatial-statusbar { gap: 7px; }
 }
 
+/* With a window's room every tool stays in sight, on a second row if needed.
+   A phone keeps one row that scrolls. */
+@media (min-width: 601px) {
+  .qn-spatial-toolbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    overflow: visible;
+  }
+}
+
 @media (max-width: 600px) {
   .qn-focused-mobile-chrome .qn-spatial-titlebar { display: none; }
   .qn-spatial-tool-group--objects,
@@ -686,6 +696,8 @@
   .qn-spatial-page-settings select,
   .qn-spatial-sticky-settings select,
   .qn-spatial-link-target select { min-height: 44px; }
+  /* Phone fields use larger text, so the longest instrument name needs its room. */
+  .qn-spatial-instrument select { max-width: none; }
   .qn-spatial-tool { min-width: 44px; }
   .qn-spatial-color { width: 44px; height: 44px; }
   .qn-spatial-color::before { width: 20px; height: 20px; }

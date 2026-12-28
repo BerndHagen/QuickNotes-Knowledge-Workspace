@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { collectErrors, createNote, dragTouch, expectNoHorizontalOverflow, pinchTouch, signIn } from './helpers'
+import { collectErrors, createNote, dragTouch, expectNoHorizontalOverflow, openCreatedNote, pinchTouch, signIn } from './helpers'
 
 const workspaces = [
   { type: 'Task List', starter: 'Daily priorities', root: '.qn-type-todo' },
@@ -21,7 +21,7 @@ const createWorkspace = async (page, definition, title) => {
   await dialog.getByText(definition.starter, { exact: true }).click()
   await dialog.getByLabel('Note title').fill(title)
   await dialog.getByRole('button', { name: /^Create / }).click()
-  await page.locator('.note-card', { hasText: title }).click()
+  await openCreatedNote(page, title)
   await expect(page.locator(definition.root)).toBeVisible()
 }
 

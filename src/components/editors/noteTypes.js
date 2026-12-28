@@ -10,6 +10,8 @@ import {
   PenTool,
   Move,
 } from 'lucide-react'
+import { formatDateKey, parseDateKey, weekStartKey } from '../../lib/dateKeys'
+import { normalizeDatedPages } from '../../lib/datedPages'
 import { normalizeRecurrence } from '../../lib/taskRecurrence'
 
 export const NOTE_TYPES = {
@@ -25,40 +27,9 @@ export const NOTE_TYPES = {
   CANVAS: 'canvas',
 }
 
-export const formatDateKey = (date = new Date()) => {
-  const safeDate = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date()
-  const year = safeDate.getFullYear()
-  const month = String(safeDate.getMonth() + 1).padStart(2, '0')
-  const day = String(safeDate.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-export const parseDateKey = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''))
-  if (!match) return new Date()
-
-  const [, yearText, monthText, dayText] = match
-  const year = Number(yearText)
-  const month = Number(monthText)
-  const day = Number(dayText)
-  const date = new Date(year, month - 1, day)
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) return new Date()
-  return date
-}
+export { formatDateKey, parseDateKey }
 
 const today = () => formatDateKey()
-
-const getWeekStart = () => {
-  const date = new Date()
-  const day = date.getDay()
-  date.setDate(date.getDate() - day + (day === 0 ? -6 : 1))
-  date.setHours(0, 0, 0, 0)
-  return formatDateKey(date)
-}
 
 export const generateId = () =>
   `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
@@ -218,7 +189,7 @@ const baseData = {
     showPrices: true,
   }),
   [NOTE_TYPES.WEEKLY]: () => ({
-    weekStart: getWeekStart(),
+    weekStart: weekStartKey(),
     weeklyGoals: [],
     days: emptyDays(),
     review: {
@@ -850,6 +821,13 @@ const allowedValue = (value, allowed, fallback) =>
  * `weeklyGoals`, `time` vs `startTime`, and nested shopping items).
  */
 export const normalizeNoteData = (noteType, value) => {
+  const data = normalizeOwnData(noteType, value)
+  return noteType === NOTE_TYPES.JOURNAL || noteType === NOTE_TYPES.WEEKLY
+    ? normalizeDatedPages(noteType, data, (page) => normalizeOwnData(noteType, page))
+    : data
+}
+
+const normalizeOwnData = (noteType, value) => {
   const data = asRecord(value)
   const defaults = getDefaultData(noteType)
   if (!defaults) return value || null
@@ -1021,7 +999,7 @@ export const normalizeNoteData = (noteType, value) => {
         challenges: typeof data.challenges === 'string' ? data.challenges : '',
         lessons: typeof data.lessons === 'string' ? data.lessons : '',
         freeWrite: typeof data.freeWrite === 'string' ? data.freeWrite : '',
-        gratitude: gratitude.slice(0, 3),
+        gratitude,
         highlights: asList(data.highlights).map((highlight) =>
           typeof highlight === 'string'
             ? { id: generateId(), text: highlight, timestamp: new Date().toISOString() }

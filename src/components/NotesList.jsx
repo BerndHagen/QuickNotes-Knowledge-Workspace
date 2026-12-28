@@ -142,7 +142,7 @@ function NoteContextMenu({ point, notes: targets, onClose, folders, tags, manual
           icon={allStarred ? StarOff : Star}
           onClick={run(() => targets.forEach((n) => toggleStar(n.id)))}
         >
-          {allStarred ? 'Remove from favourites' : 'Add to favourites'}
+          {allStarred ? 'Remove from favorites' : 'Add to favorites'}
         </MenuItem>
         <MenuSeparator />
         <MenuItem icon={Copy} onClick={run(() => targets.forEach((n) => duplicateNote(n.id)))}>
@@ -593,7 +593,7 @@ export default function NotesList({ sidebarToggle, onOpenNote }) {
             className={`qn-square-control flex h-6 w-7 items-center justify-center rounded-[6px] transition-colors duration-fast ${
  viewMode === 'list'
  ? 'bg-surface-raised text-content shadow-xs'
-                : 'text-content-subtle hover:text-content'
+                : 'text-content-subtle hover:bg-surface-hover hover:text-content'
             }`}
           >
             <List className="h-3.5 w-3.5" aria-hidden="true" />
@@ -610,7 +610,7 @@ export default function NotesList({ sidebarToggle, onOpenNote }) {
             className={`qn-square-control flex h-6 w-7 items-center justify-center rounded-[6px] transition-colors duration-fast ${
  viewMode === 'grid'
  ? 'bg-surface-raised text-content shadow-xs'
-                : 'text-content-subtle hover:text-content'
+                : 'text-content-subtle hover:bg-surface-hover hover:text-content'
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />

@@ -19,6 +19,7 @@ import { useNotesStore, useUIStore } from '../store'
 import {
   collectWorkspaceTasks,
   getTaskSummary,
+  getTaskPageTarget,
   getTodayKey,
   sortWorkspaceTasks,
   toggleWorkspaceTask,
@@ -35,7 +36,8 @@ import {
   snoozeReminder,
 } from '../lib/reminders'
 import { getDefaultData, NOTE_TYPES } from './editors/noteTypes'
-import { Button, EmptyState, Input, Modal } from './ui'
+import { Button, EmptyState, Input, Modal, PriorityLabel } from './ui'
+import { normalizeTaskPriority } from '../lib/taskPriority'
 
 const FILTERS = [
   { id: 'open', label: 'Open' },
@@ -45,12 +47,6 @@ const FILTERS = [
   { id: 'completed', label: 'Completed' },
   { id: 'all', label: 'All' },
 ]
-
-const PRIORITY_LABELS = {
-  high: 'High priority',
-  medium: 'Medium priority',
-  low: 'Low priority',
-}
 
 const TYPE_LABELS = {
   standard: 'Document',
@@ -138,6 +134,7 @@ export default function TasksView() {
   const tasksViewOpen = useUIStore((state) => state.tasksViewOpen)
   const setTasksViewOpen = useUIStore((state) => state.setTasksViewOpen)
   const setMobileView = useUIStore((state) => state.setMobileView)
+  const setDatedPageTarget = useUIStore((state) => state.setDatedPageTarget)
   const setReminderModalOpen = useUIStore((state) => state.setReminderModalOpen)
   const notes = useNotesStore((state) => state.notes)
   const updateNote = useNotesStore((state) => state.updateNote)
@@ -181,6 +178,7 @@ export default function TasksView() {
   const close = () => setTasksViewOpen(false)
   const openSource = (task) => {
     setSelectedNote(task.noteId)
+    setDatedPageTarget(getTaskPageTarget(task))
     setMobileView('editor')
     close()
   }
@@ -339,8 +337,8 @@ export default function TasksView() {
                     return (
                       <li key={`${reminder.noteId}:${reminder.id}`} className="flex items-start gap-3 px-4 py-3 hover:bg-surface-hover sm:px-5">
                         <Bell className={`mt-1 h-4 w-4 shrink-0 ${reminder.status === REMINDER_STATUSES.TRIGGERED ? 'text-danger-text' : 'text-accent-text'}`} aria-hidden="true" />
-                        <button type="button" className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--qn-focus-ring)]" onClick={() => openReminderSource(reminder)}>
-                          <span className="block text-ui-md font-medium text-content">{reminder.title || reminder.sourceLabel}</span>
+                        <button type="button" className="group/open min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--qn-focus-ring)]" onClick={() => openReminderSource(reminder)}>
+                          <span className="block text-ui-md font-medium text-content group-hover/open:text-accent-text">{reminder.title || reminder.sourceLabel}</span>
                           <span className="mt-1 block text-ui-xs text-content-muted">{reminder.noteTitle} · {formatReminderDate(reminder.datetime)}{reminder.repeat !== 'none' ? ` · Repeats ${reminder.repeat}` : ''}</span>
                         </button>
                         {active && (
@@ -386,9 +384,9 @@ export default function TasksView() {
                     <button
                       type="button"
                       onClick={() => openSource(task)}
-                      className="min-w-0 flex-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--qn-focus-ring)]"
+                      className="group/open min-w-0 flex-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--qn-focus-ring)]"
                     >
-                      <span className={`block text-ui-lg font-medium ${task.completed ? 'text-content-subtle line-through' : 'text-content'}`}>
+                      <span className={`block text-ui-lg font-medium group-hover/open:text-accent-text ${task.completed ? 'text-content-subtle line-through' : 'text-content'}`}>
                         {task.title}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui-xs text-content-muted">
@@ -411,10 +409,8 @@ export default function TasksView() {
                             {overdue ? 'Overdue · ' : ''}{formatDueDate(task.dueDate, today)}
                           </span>
                         )}
-                        {PRIORITY_LABELS[task.priority] && (
-                          <span className={`text-ui-xs font-medium ${task.priority === 'high' ? 'text-danger-text' : 'text-content-muted'}`}>
-                            {PRIORITY_LABELS[task.priority]}
-                          </span>
+                        {normalizeTaskPriority(task.priority) !== 'none' && (
+                          <PriorityLabel value={task.priority} className="text-ui-xs" />
                         )}
                       </span>
                     </button>

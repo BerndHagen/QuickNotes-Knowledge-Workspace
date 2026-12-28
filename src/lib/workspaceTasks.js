@@ -1,5 +1,7 @@
+import { getDatedPage, listDatedPages, updateDatedPage } from './datedPages'
 import { toggleTaskWithRecurrence } from './taskRecurrence'
 import { normalizeTaskSource } from './taskSources'
+import { formatDateLabel } from './utils'
 
 const DAY_KEYS = [
   'monday',
@@ -171,22 +173,24 @@ export const collectWorkspaceTasks = (notes) => {
     }
 
     if (note.noteType === 'journal') {
-      for (const goal of asArray(data.goals)) {
-        const taskId = goal?.id || `journal-${tasks.length}`
-        tasks.push(taskRecord(note, goal, {
-          kind: 'journal-goal',
-          taskId,
-          title: goal?.text || goal?.title,
-          completed: goal?.completed,
-          dueDate: data.date,
-          context: 'Daily goal',
-          path: { taskId },
-        }))
+      for (const { key: pageKey, data: page } of listDatedPages('journal', data)) {
+        for (const goal of asArray(page.goals)) {
+          const taskId = goal?.id || `journal-${tasks.length}`
+          tasks.push(taskRecord(note, goal, {
+            kind: 'journal-goal',
+            taskId,
+            title: goal?.text || goal?.title,
+            completed: goal?.completed,
+            dueDate: page.date,
+            context: 'Daily goal',
+            path: { taskId, pageKey },
+          }))
+        }
       }
     }
 
-    if (note.noteType === 'weekly') {
-      for (const goal of asArray(data.weeklyGoals || data.goals)) {
+    if (note.noteType === 'weekly') for (const { key: pageKey, data: page } of listDatedPages('weekly', data)) {
+      for (const goal of asArray(page.weeklyGoals || page.goals)) {
         const taskId = goal?.id || `weekly-goal-${tasks.length}`
         tasks.push(taskRecord(note, goal, {
           kind: 'weekly-goal',
@@ -194,21 +198,21 @@ export const collectWorkspaceTasks = (notes) => {
           title: goal?.text || goal?.title,
           completed: goal?.completed,
           priority: goal?.priority,
-          context: 'Weekly goal',
-          path: { taskId },
+          context: data.pages ? `Goal for the week of ${formatDateLabel(pageKey)}` : 'Weekly goal',
+          path: { taskId, pageKey },
         }))
       }
       DAY_KEYS.forEach((dayKey, dayIndex) => {
-        for (const task of asArray(data.days?.[dayKey]?.tasks)) {
+        for (const task of asArray(page.days?.[dayKey]?.tasks)) {
           const taskId = task?.id || `weekly-${dayKey}-${tasks.length}`
           tasks.push(taskRecord(note, task, {
             kind: 'weekly-day',
             taskId,
             title: task?.text || task?.title,
             completed: task?.completed,
-            dueDate: addDays(data.weekStart, dayIndex),
+            dueDate: addDays(page.weekStart, dayIndex),
             context: `${dayKey.charAt(0).toUpperCase()}${dayKey.slice(1)}`,
-            path: { taskId, dayKey },
+            path: { taskId, dayKey, pageKey },
           }))
         }
       })
@@ -238,6 +242,11 @@ const toggleRichTextTask = (content, index) => {
   return document.body.innerHTML
 }
 
+/** Where a journal or planner has to turn to show a task; null elsewhere. */
+export const getTaskPageTarget = (task) => task?.path?.pageKey
+  ? { noteId: task.noteId, pageKey: task.path.pageKey, dayKey: task.path.dayKey || null }
+  : null
+
 /** Return the smallest note patch needed to toggle one normalized task. */
 export const toggleWorkspaceTask = (note, descriptor) => {
   if (!note || !descriptor || descriptor.noteId !== note.id || !descriptor.canToggle) return null
@@ -265,24 +274,22 @@ export const toggleWorkspaceTask = (note, descriptor) => {
   } else if (descriptor.kind === 'meeting-action') {
     noteData = { ...data, actionItems: toggleById(data.actionItems, descriptor.path.taskId) }
   } else if (descriptor.kind === 'journal-goal') {
-    noteData = { ...data, goals: toggleById(data.goals, descriptor.path.taskId) }
+    const { pageKey, taskId } = descriptor.path
+    const page = getDatedPage('journal', data, pageKey)
+    noteData = updateDatedPage('journal', data, pageKey, { goals: toggleById(page.goals, taskId) })
   } else if (descriptor.kind === 'weekly-goal') {
-    noteData = {
-      ...data,
-      weeklyGoals: toggleById(data.weeklyGoals || data.goals, descriptor.path.taskId),
-    }
+    const { pageKey, taskId } = descriptor.path
+    const page = getDatedPage('weekly', data, pageKey)
+    noteData = updateDatedPage('weekly', data, pageKey, {
+      weeklyGoals: toggleById(page.weeklyGoals || page.goals, taskId),
+    })
   } else if (descriptor.kind === 'weekly-day') {
-    const day = asObject(data.days?.[descriptor.path.dayKey])
-    noteData = {
-      ...data,
-      days: {
-        ...asObject(data.days),
-        [descriptor.path.dayKey]: {
-          ...day,
-          tasks: toggleById(day.tasks, descriptor.path.taskId),
-        },
-      },
-    }
+    const { dayKey, pageKey, taskId } = descriptor.path
+    const page = getDatedPage('weekly', data, pageKey)
+    const day = asObject(page.days?.[dayKey])
+    noteData = updateDatedPage('weekly', data, pageKey, {
+      days: { ...asObject(page.days), [dayKey]: { ...day, tasks: toggleById(day.tasks, taskId) } },
+    })
   } else if (descriptor.kind === 'project-milestone') {
     noteData = { ...data, milestones: toggleById(data.milestones, descriptor.path.taskId) }
   } else if (descriptor.kind === 'project-task') {

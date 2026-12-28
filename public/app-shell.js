@@ -27,7 +27,8 @@
     }).then(registration => {
       let activatingRequested = false
       const announceWaiting = () => {
-        if (!registration.waiting) return
+        // Without a controller this is the first visit: nothing older is running.
+        if (!registration.waiting || !navigator.serviceWorker.controller) return
         window.dispatchEvent(new CustomEvent('quicknotes:update-ready'))
       }
 

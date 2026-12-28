@@ -68,7 +68,7 @@ function TagColourChoice({ color, selected, index, onChange }) {
       type="button"
       role="radio"
       aria-checked={selected}
-      aria-label={`Colour ${color}`}
+      aria-label={`Color ${color}`}
       title={color}
       tabIndex={selected ? 0 : -1}
       onClick={() => onChange(color)}
@@ -222,7 +222,7 @@ export default function TagManagerModal() {
                   />
                 </div>
               </div>
-              <div role="radiogroup" aria-label="New tag colour" className="flex flex-wrap gap-1.5 mb-3">
+              <div role="radiogroup" aria-label="New tag color" className="flex flex-wrap gap-1.5 mb-3">
                 {TAG_COLORS.map((color, index) => (
                   <TagColourChoice
                     key={color}

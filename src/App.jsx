@@ -1,5 +1,5 @@
 import toast from 'react-hot-toast'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import ErrorBoundary from './components/ErrorBoundary'
 import ReminderModal from './components/ReminderModal'
@@ -216,6 +216,7 @@ export default function App() {
   const mobileSidebarToggleRef = useRef(null)
   const sidebarRef = useRef(null)
   const mobileHistoryReadyRef = useRef(false)
+  const closingSurfaceRef = useRef(false)
   const sidebarOverlayOpen = Boolean(user && sidebarIsOverlay && sidebarOpen)
   const mobileHistorySurface = modalHistorySurface || (sidebarOverlayOpen ? 'sidebar' : null)
 
@@ -280,6 +281,15 @@ export default function App() {
     }
 
     const handlePopState = (event) => {
+      // Closing a dialog steps back over its own entry. That is bookkeeping,
+      // not the user going back, so whatever was opened since stays open.
+      if (closingSurfaceRef.current) {
+        closingSurfaceRef.current = false
+        if (isCompact && useUIStore.getState().mobileView === 'editor' && event.state?.qnMobileView !== 'editor') {
+          window.history.pushState({ ...(event.state || {}), qnMobileView: 'editor' }, document.title)
+        }
+        return
+      }
       if (isCompact) {
         setMobileView(event.state?.qnMobileView === 'editor' ? 'editor' : 'notes')
       }
@@ -324,12 +334,23 @@ export default function App() {
       return
     }
 
-    if (currentSurface) window.history.back()
-  }, [mobileHistorySurface])
+    if (!currentSurface) return
+    if (isCompact && useUIStore.getState().mobileView === 'editor' && state.qnMobileView !== 'editor') {
+      // A note was opened from this surface: its entry becomes the note's.
+      const nextState = { ...state, qnMobileView: 'editor' }
+      delete nextState.qnMobileSurface
+      window.history.replaceState(nextState, document.title)
+      return
+    }
+    closingSurfaceRef.current = true
+    window.history.back()
+  }, [isCompact, mobileHistorySurface])
 
   useEffect(() => {
     if (!mobileHistoryReadyRef.current || mobileView !== 'editor') return
     if (window.history.state?.qnMobileView === 'editor') return
+    // An open surface hands its entry over when it closes, see above.
+    if (window.history.state?.qnMobileSurface) return
     window.history.pushState(
       { ...(window.history.state || {}), qnMobileView: 'editor' },
       document.title
@@ -525,10 +546,17 @@ export default function App() {
   }, [navigateToKnowledgeTarget, notes, sharedNotes, user])
 
   useEffect(() => {
-    if (!user || viewMode === 'grid' || selectedNoteId || notes.length === 0) return
+    if (!user || viewMode === 'grid' || todayAgendaOpen || selectedNoteId || notes.length === 0) return
     const firstAvailableNote = notes.find((note) => !note.deleted && !note.archived)
     if (firstAvailableNote) setSelectedNote(firstAvailableNote.id)
-  }, [notes, selectedNoteId, setSelectedNote, user, viewMode])
+  }, [notes, selectedNoteId, setSelectedNote, todayAgendaOpen, user, viewMode])
+
+  // Today has no selected note, so any note that becomes selected was opened
+  // on purpose (from the agenda, My Tasks, search, history or a new note) and
+  // must replace the agenda instead of loading behind it.
+  useLayoutEffect(() => {
+    if (todayAgendaOpen && selectedNoteId) setTodayAgendaOpen(false)
+  }, [selectedNoteId, setTodayAgendaOpen, todayAgendaOpen])
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -841,7 +869,7 @@ export default function App() {
                             </button>
                           )}
                           <div className="w-full px-4 py-5 sm:px-6">
-                            <h1 className="mx-auto mb-4 max-w-3xl text-ui-xl font-semibold text-content">Today</h1>
+                            <h1 className="mx-auto mb-4 max-w-3xl text-title-md font-semibold text-content">Today</h1>
                             <TodayAgenda />
                           </div>
                         </section>

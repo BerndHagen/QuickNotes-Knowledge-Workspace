@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { IconButton, Input } from '../ui'
+import { IconButton, Input, useUndoableRemoval } from '../ui'
+import { restoreItem } from '../../lib/restoreItem'
 import {
   BookOpen,
   Sun,
@@ -24,7 +25,10 @@ import {
   CalendarClock,
   X,
 } from 'lucide-react'
-import { formatDateKey, generateId, parseDateKey } from './noteTypes'
+import { currentPageKey, getDatedPage, updateDatedPage } from '../../lib/datedPages'
+import { addDaysToKey, formatDateKey, parseDateKey } from '../../lib/dateKeys'
+import { generateId } from './noteTypes'
+import { useDatedPage } from './useDatedPage'
 import { useLatestValue } from './useLatestValue'
 import StructuredWorkspaceShell, { WorkspaceTabs } from './StructuredWorkspaceShell'
 import TodayAgenda from '../workspace/TodayAgenda'
@@ -59,7 +63,9 @@ const WEATHER = [
 ]
 
 export default function JournalEditor({ data, onChange, note, noteTitle, onTitleChange, readOnly, todayViewToken }) {
-  const [journalData, setJournalData] = useState({
+  // The whole note; `journalData` below is the day being looked at.
+  const [noteData, setNoteData] = useState({
+    ...data,
     date: data?.date || formatDateKey(),
     mood: data?.mood || null,
     energy: data?.energy || null,
@@ -74,6 +80,8 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
     preferredSection: data?.preferredSection || 'write',
   })
 
+  const [pageKey, setPageKey] = useDatedPage('journal', note?.id, noteData, () => setActiveSection('morning'))
+  const journalData = getDatedPage('journal', noteData, pageKey)
   const [activeSection, setActiveSection] = useState(data?.preferredSection || 'write')
   const [newHighlight, setNewHighlight] = useState('')
   const [newGoal, setNewGoal] = useState('')
@@ -91,25 +99,31 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
     }
     lastEmittedKeyRef.current = incomingKey
     skipEmissionRef.current = true
-    setJournalData(data)
+    setNoteData(data)
     setActiveSection(data?.preferredSection || 'write')
   }, [data, incomingKey])
   const isInitialMount = useRef(true)
   useEffect(() => {
     if (isInitialMount.current) { isInitialMount.current = false; return }
     if (skipEmissionRef.current) { skipEmissionRef.current = false; return }
-    const nextKey = serializeJournalData(journalData)
+    const nextKey = serializeJournalData(noteData)
     lastEmittedKeyRef.current = nextKey
-    onChangeRef.current?.(journalData)
-  }, [journalData, onChangeRef])
+    onChangeRef.current?.(noteData)
+  }, [noteData, onChangeRef])
 
+  const offerUndo = useUndoableRemoval()
   const update = (field, value) => {
-    setJournalData(prev => ({ ...prev, [field]: value }))
+    setNoteData((prev) => {
+      const page = getDatedPage('journal', prev, pageKey)
+      return updateDatedPage('journal', prev, pageKey, {
+        [field]: typeof value === 'function' ? value(page[field]) : value,
+      })
+    })
   }
   const selectSection = (section) => {
     localSectionRef.current = section
     setActiveSection(section)
-    update('preferredSection', section)
+    setNoteData((prev) => ({ ...prev, preferredSection: section }))
   }
 
   const updateGratitude = (index, value) => {
@@ -128,7 +142,10 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
   }
 
   const removeHighlight = (id) => {
+    const index = journalData.highlights.findIndex(h => h.id === id)
+    const removed = journalData.highlights[index]
     update('highlights', journalData.highlights.filter(h => h.id !== id))
+    offerUndo(`Deleted "${removed.text}"`, () => update('highlights', (items) => restoreItem(items, removed, index)))
   }
   const addGoal = () => {
     if (!newGoal.trim()) return
@@ -147,7 +164,10 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
   }
 
   const removeGoal = (id) => {
+    const index = journalData.goals.findIndex(g => g.id === id)
+    const removed = journalData.goals[index]
     update('goals', journalData.goals.filter(g => g.id !== id))
+    offerUndo(`Deleted "${removed.text}"`, () => update('goals', (items) => restoreItem(items, removed, index)))
   }
   const addTag = () => {
     if (!newTag.trim() || journalData.tags.includes(newTag.trim())) return
@@ -156,22 +176,20 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
   }
 
   const removeTag = (tag) => {
+    const index = journalData.tags.indexOf(tag)
     update('tags', journalData.tags.filter(t => t !== tag))
+    offerUndo(`Removed tag "${tag}"`, () => update('tags', (tags) => tags.includes(tag) ? tags : tags.toSpliced(index, 0, tag)))
   }
-  const changeDate = (days) => {
-    const current = parseDateKey(journalData.date)
-    current.setDate(current.getDate() + days)
-    update('date', formatDateKey(current))
-  }
+  const changeDate = (days) => setPageKey(addDaysToKey(pageKey, days))
 
-  const isToday = journalData.date === formatDateKey()
+  const isToday = pageKey === currentPageKey('journal')
   useEffect(() => {
     if (todayViewToken && isToday) setActiveSection('today')
   }, [isToday, todayViewToken])
   useEffect(() => {
     if (!isToday && activeSection === 'today') setActiveSection('write')
   }, [activeSection, isToday])
-  const dateDisplay = parseDateKey(journalData.date).toLocaleDateString('en-US', {
+  const dateDisplay = parseDateKey(pageKey).toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -213,6 +231,7 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
           <button type="button" className="qn-journal-date-button" onClick={() => changeDate(1)} disabled={isToday} aria-label="Next journal day">
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
+          {!isToday && <button type="button" className="qn-weekly-today" onClick={() => setPageKey(currentPageKey('journal'))}>Today</button>}
           {journalData.mood && <span>{MOODS.find((mood) => mood.id === journalData.mood)?.label} mood</span>}
           {journalData.energy && <span>Energy {journalData.energy}/5</span>}
           <span>{completionPercent}% check-in</span>
@@ -335,6 +354,7 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
                   size="lg"
                   label="Add journal goal"
                   onClick={addGoal}
+                  disabled={!newGoal.trim()}
                 />
               </div>
             </div>
@@ -387,6 +407,7 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
                   size="lg"
                   label="Add highlight"
                   onClick={addHighlight}
+                  disabled={!newHighlight.trim()}
                 />
               </div>
             </div>
@@ -400,7 +421,7 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
                 value={journalData.challenges}
                 onChange={(e) => update('challenges', e.target.value)}
                 placeholder="What challenges did you face today?"
-                className="w-full resize-none rounded-control border border-subtle bg-surface-sunken px-4 py-3 text-content outline-none"
+                className="w-full resize-none rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
                 rows={4}
               />
             </div>
@@ -425,7 +446,7 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
                       value={journalData.gratitude[index]}
                       onChange={(e) => updateGratitude(index, e.target.value)}
                       placeholder={`I'm grateful for...`}
-                      className="flex-1 rounded-control border border-subtle bg-surface-sunken px-4 py-3 text-content outline-none"
+                      className="flex-1 rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
                     />
                   </div>
                 ))}
@@ -441,7 +462,7 @@ export default function JournalEditor({ data, onChange, note, noteTitle, onTitle
                 value={journalData.lessons}
                 onChange={(e) => update('lessons', e.target.value)}
                 placeholder="What did you learn today?"
-                className="w-full resize-none rounded-control border border-subtle bg-surface-sunken px-4 py-3 text-content outline-none"
+                className="w-full resize-none rounded-control border border-strong bg-surface-raised px-4 py-3 text-content outline-none focus:border-accent"
                 rows={4}
               />
             </div>

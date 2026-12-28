@@ -423,7 +423,7 @@ describe('creation and destructive workflows', () => {
 
     expect(createTag).toHaveBeenCalledWith({ name: 'Project', color: '#3b82f6' })
     expect(name).toHaveValue('  Project  ')
-    expect(screen.getByRole('radiogroup', { name: 'New tag colour' })).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'New tag color' })).toBeInTheDocument()
   })
 })
 

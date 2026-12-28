@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expectNoHorizontalOverflow, signIn } from './helpers'
+import { expectNoHorizontalOverflow, openCreatedNote, signIn } from './helpers'
 
 const expectSquare = async (locator, label) => {
   const box = await locator.boundingBox()
@@ -122,7 +122,7 @@ test.describe('mobile content-first editing', () => {
     await dialog.getByText('Daily priorities', { exact: true }).click()
     await dialog.getByLabel('Note title').fill('Mobile shell audit')
     await dialog.getByRole('button', { name: /^Create / }).click()
-    await page.locator('.note-card', { hasText: 'Mobile shell audit' }).click()
+    await openCreatedNote(page, 'Mobile shell audit')
 
     const workspace = page.locator('.qn-structured-workspace')
     const noteBar = page.locator('.qn-focused-mobile-chrome > .qn-ribbon-note-bar')
@@ -171,7 +171,7 @@ test.describe('mobile content-first editing', () => {
     await page.getByRole('button', { name: /more actions/i }).click()
     const actions = page.getByRole('menu', { name: /more actions/i })
     await expect(actions.getByRole('menuitem', { name: /find.*replace/i })).toBeVisible()
-    await expect(actions.getByRole('menuitem', { name: /favourites/i })).toBeVisible()
+    await expect(actions.getByRole('menuitem', { name: /favorites/i })).toBeVisible()
     await expect(actions.getByRole('menuitem', { name: /^pin note$/i })).toBeVisible()
     const tagsAction = actions.getByRole('menuitem', { name: /^tags$/i })
     await expect(tagsAction).toBeVisible()

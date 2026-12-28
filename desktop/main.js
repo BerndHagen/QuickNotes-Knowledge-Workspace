@@ -11,6 +11,7 @@ import {
   provisionProject,
   ProvisioningError,
 } from './provisioning.js'
+import { attachTextMenu, registerTextMenuIpc } from './text-menu.js'
 import { startUpdater } from './updater.js'
 import { loadWindowState, saveWindowState, WINDOW_MIN_SIZE } from './window-state.js'
 
@@ -170,6 +171,7 @@ function createMainWindow() {
     event.preventDefault()
     openExternally(url)
   })
+  attachTextMenu(webContents)
   webContents.on('will-attach-webview', event => event.preventDefault())
 
   // Developer tools stay reachable for diagnosis without a visible menu.
@@ -242,6 +244,8 @@ function handleSetup(channel, run) {
 }
 
 function registerIpc() {
+  registerTextMenuIpc({ ipcMain, isAllowedSender: (event) => isAppUrl(event.senderFrame?.url || '') })
+
   ipcMain.handle('desktop:take-deep-links', (event) => {
     if (!isAppUrl(event.senderFrame?.url || '')) return []
     return pendingDeepLinks.splice(0, pendingDeepLinks.length)

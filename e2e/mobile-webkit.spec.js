@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { collectErrors, expectNoHorizontalOverflow, signIn } from './helpers'
+import { collectErrors, expectNoHorizontalOverflow, openCreatedNote, signIn } from './helpers'
 
 const openSettings = async (page) => {
   await page.getByRole('button', { name: /show navigation/i }).first().tap()
@@ -37,7 +37,7 @@ test.describe('mobile Safari workflows', () => {
       .tap()
     await dialog.getByLabel('Note title').fill('Mobile paper')
     await dialog.getByRole('button', { name: /^Create / }).tap()
-    await page.locator('.note-card', { hasText: 'Mobile paper' }).tap()
+    await openCreatedNote(page, 'Mobile paper')
 
     const paper = page.getByRole('application', { name: /page 1/i })
     await expect(paper).toBeVisible()
@@ -260,9 +260,11 @@ test.describe('mobile Safari workflows', () => {
     await page.getByRole('button', { name: /more actions/i }).tap()
     const actions = page.getByRole('menu', { name: /more actions/i })
     const actionsBox = await actions.boundingBox()
-    expect(actionsBox.x).toBeGreaterThanOrEqual(7)
-    expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(313)
-    expect(actionsBox.y + actionsBox.height).toBeLessThanOrEqual(561)
+    // The sheet fills the width and rests on the bottom edge.
+    expect(actionsBox.x).toBe(0)
+    expect(actionsBox.width).toBe(320)
+    expect(Math.round(actionsBox.y + actionsBox.height)).toBe(568)
+    expect(actionsBox.y).toBeGreaterThan(40)
     await page.keyboard.press('Escape')
 
     const toolbar = page.locator('.editor-toolbar')
@@ -351,7 +353,7 @@ test.describe('mobile Safari workflows', () => {
     await dialog.getByText('Daily priorities', { exact: true }).tap()
     await dialog.getByLabel('Note title').fill('Mobile touch targets')
     await dialog.getByRole('button', { name: /^Create / }).tap()
-    await page.locator('.note-card', { hasText: 'Mobile touch targets' }).tap()
+    await openCreatedNote(page, 'Mobile touch targets')
 
     const controls = await page.locator('.qn-type-todo button:visible').evaluateAll((buttons) =>
       buttons.map((button) => {

@@ -119,9 +119,18 @@ export function useAnchoredPosition({ anchorRef, open, placement = 'bottom-start
   return { floatingRef, style }
 }
 
+const SHEET_STYLE = { visibility: 'visible' }
+
 /**
  * Portal-rendered dropdown with arrow-key roving focus, Escape to close,
  * and click-outside dismissal.
+ *
+ * `keepFocus` leaves the caret in the field the menu belongs to: a menu that
+ * edits a text field must not blur it, because a field may save and close when
+ * it loses focus. The arrow keys then mark an item instead of focusing it.
+ *
+ * `sheet` shows the menu at the bottom edge of a phone, within reach of the
+ * thumb. `view` names what it currently lists: focus starts over when it changes.
  */
 export function Menu({
   open,
@@ -133,8 +142,12 @@ export function Menu({
   children,
   className = '',
   width,
+  keepFocus = false,
+  sheet = false,
+  view,
 }) {
-  const { floatingRef, style } = useAnchoredPosition({ anchorRef, open, placement, point })
+  const { floatingRef, style: anchored } = useAnchoredPosition({ anchorRef, open, placement, point })
+  const style = sheet ? SHEET_STYLE : anchored
   const focusBeforeOpenRef = useRef(null)
 
   useEffect(() => {
@@ -164,8 +177,47 @@ export function Menu({
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open, onClose, anchorRef, floatingRef])
 
+  useEffect(() => {
+    if (!open || !keepFocus) return
+    const mark = (items, next) => {
+      items.forEach((item) => item.removeAttribute('data-highlighted'))
+      items[next]?.setAttribute('data-highlighted', 'true')
+      items[next]?.scrollIntoView?.({ block: 'nearest' })
+    }
+    // Captured, so the field underneath never sees a key meant for the menu.
+    const onKeyDown = (event) => {
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return
+      const items = getFocusable(floatingRef.current)
+      const last = items.length - 1
+      const index = items.findIndex((item) => item.hasAttribute('data-highlighted'))
+      const next = {
+        ArrowDown: index >= last ? 0 : index + 1,
+        ArrowUp: index <= 0 ? last : index - 1,
+        Home: 0,
+        End: last,
+      }[event.key]
+      if (next !== undefined) {
+        mark(items, next)
+      } else if ((event.key === 'Enter' || event.key === ' ') && index >= 0) {
+        items[index].click()
+      } else {
+        onClose?.()
+        // Escape and Tab only dismiss; anything else is typing and goes on.
+        if (event.key !== 'Escape' && event.key !== 'Tab') return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('blur', onClose)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('blur', onClose)
+    }
+  }, [open, keepFocus, onClose, floatingRef])
+
   useLayoutEffect(() => {
-    if (!open || style.visibility !== 'visible') return
+    if (!open || keepFocus || style.visibility !== 'visible') return
     const node = floatingRef.current
     if (!node) return
     getFocusable(node)[0]?.focus({ preventScroll: true })
@@ -191,20 +243,24 @@ export function Menu({
     return () => {
       node.removeEventListener('keydown', onKeyDown)
     }
-  }, [open, floatingRef, style.visibility])
+  }, [open, keepFocus, floatingRef, style.visibility, view])
 
   if (!open) return null
 
   return createPortal(
+    <>
+    {sheet && <div className="qn-menu-sheet-backdrop" aria-hidden="true" />}
     <div
       ref={floatingRef}
       role="menu"
       aria-label={label}
+      onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
       style={{ ...style, ...(width ? { width } : {}) }}
-      className={`qn-menu z-dropdown overflow-y-auto overscroll-contain rounded-card border border-strong bg-surface-raised p-1 shadow-md animate-menu-in ${className}`}
+      className={`qn-menu overflow-y-auto overscroll-contain border border-strong bg-surface-raised ${sheet ? 'qn-menu--sheet' : 'z-dropdown rounded-card p-1 shadow-md animate-menu-in'} ${className}`}
     >
       {children}
-    </div>,
+    </div>
+    </>,
     document.body
   )
 }
@@ -234,7 +290,7 @@ export function MenuItem({
           ? 'text-danger-text hover:bg-danger-soft hover:text-[var(--qn-danger-hover)] active:bg-[var(--qn-danger-soft-active)]'
           : selected
             ? 'bg-accent-soft text-accent-text active:bg-[var(--qn-accent-soft-hover)]'
-            : 'text-content hover:bg-surface-hover active:bg-surface-active',
+            : 'text-content hover:bg-surface-hover data-[highlighted]:bg-surface-hover active:bg-surface-active',
       ].join(' ')}
       {...props}
     >

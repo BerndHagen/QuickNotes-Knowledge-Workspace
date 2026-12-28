@@ -1609,7 +1609,7 @@ export default function SettingsModal() {
                         {t('sidebar.keyboardShortcuts', 'Keyboard shortcuts')}
                       </p>
                       <p className="mt-1 text-sm leading-relaxed text-content-muted">
-                        View the shortcuts that actually apply to this device, and customise workspace actions in one place.
+                        View the shortcuts that actually apply to this device, and customize workspace actions in one place.
                       </p>
                     </div>
                   </div>

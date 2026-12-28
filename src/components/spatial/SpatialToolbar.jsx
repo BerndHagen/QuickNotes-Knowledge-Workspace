@@ -28,6 +28,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import { ScrollStrip } from '../ui'
 import {
   PAPER_PATTERNS,
   PAPER_SIZES,
@@ -118,7 +119,7 @@ export default function SpatialToolbar({
   editingDisabled = false,
 }) {
   return (
-    <div className="qn-spatial-toolbar" role="toolbar" aria-label={`${kind === 'paper' ? 'Paper' : 'Canvas'} tools`}>
+    <ScrollStrip className="qn-spatial-toolbar" role="toolbar" aria-label={`${kind === 'paper' ? 'Paper' : 'Canvas'} tools`}>
       <div className="qn-spatial-tool-group">
         <ToolButton tool="select" activeTool={tool} onToolChange={onToolChange} icon={MousePointer2} label="Select (V)" disabled={editingDisabled} />
         <label className="qn-spatial-instrument" data-active={isSpatialBrush(tool) ? 'true' : 'false'}>
@@ -228,11 +229,11 @@ export default function SpatialToolbar({
       {selectedSticky && (
         <div className="qn-spatial-sticky-settings" aria-label="Sticky note design">
           <label>
-            <span className="qn-sr-only">Sticky note colour</span>
+            <span className="qn-sr-only">Sticky note color</span>
             <select
               value={selectedSticky.data?.style || 'sunflower'}
               onChange={(event) => onStickySetting('style', event.target.value)}
-              title="Sticky note colour"
+              title="Sticky note color"
               disabled={editingDisabled}
             >
               {Object.entries(STICKY_STYLES).map(([id, value]) => <option key={id} value={id}>{value.name}</option>)}
@@ -327,6 +328,6 @@ export default function SpatialToolbar({
           <FileText className="h-3.5 w-3.5" aria-hidden="true" /> PDF
         </button>
       </div>
-    </div>
+    </ScrollStrip>
   )
 }

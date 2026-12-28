@@ -43,3 +43,24 @@ QuickNotes currently supports ten canonical workspace types. Document, Paper, an
   viewers can switch sections; spatial viewers can inspect and navigate.
   Checked note and atomic spatial saves preserve newer local drafts and pause
   only for a competing cloud revision. See [Sync behavior](sync-behavior.md).
+
+## Pages of journals and planners
+
+A Daily Journal holds one page per day, a Weekly Planner one page per week
+(`src/lib/datedPages.js`).
+
+- The first page stays in the note's own fields (`date` or `weekStart` and the
+  fields beside it), so notes from earlier versions need no conversion. Other
+  pages are kept in `noteData.pages`, by their date. Pages without entries are
+  not stored.
+- Turning pages is a view and never changes the note. A note opens on the
+  current page, or on the latest written one before it.
+- Read and change entries only through `getDatedPage`, `listDatedPages` and
+  `updateDatedPage`. My Tasks, Today, search and export cover every page; the
+  list preview shows the page a note opens with.
+- An earlier version can move the note's own page onto the date of another
+  page. Both are joined when the note is opened again.
+
+Every deletion inside a workspace offers Undo through `useUndoableRemoval`, and
+rows wider than their space use `ScrollStrip`, which shows an arrow where
+something is cut off.

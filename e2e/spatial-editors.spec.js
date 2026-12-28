@@ -296,7 +296,7 @@ test.describe('Paper and Canvas spatial editors', () => {
     await expect(page.getByLabel('Sticky note text')).toHaveValue('New sticky note')
     await expect.poll(() => spatialObjectCount(page, title)).toBe(3)
 
-    await page.getByLabel('Sticky note colour').selectOption('sage')
+    await page.getByLabel('Sticky note color').selectOption('sage')
     const stickyElement = page.locator('.qn-spatial-object--sticky')
     await expect(stickyElement).toHaveAttribute('data-sticky-style', 'sage')
     await expect.poll(async () => (await spatialState(page, title)).objects.find((object) => object.kind === 'sticky').data).toMatchObject({ style: 'sage' })

@@ -55,6 +55,7 @@ import { getFolderIcon } from '../lib/folderIcons'
 import { MAX_NOTE_TITLE_LENGTH, MAX_TAG_NAME_LENGTH } from '../lib/dataValidation'
 import { getNotePaperType, normalizePaperType } from '../lib/paperStyles'
 import { IconButton, Input, Menu, MenuItem, MenuSeparator, EmptyState } from './ui'
+import NoteActionsMenu from './NoteActionsMenu'
 import { ConfirmDialog } from './FolderDialogs'
 import { isBackendConfigured } from '../lib/backend'
 import toast from 'react-hot-toast'
@@ -410,6 +411,61 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
     )
   }
 
+  const canEditDocument = !isSpecialized && !isReadOnly
+  const noteActions = {
+    copy: { icon: Copy, label: 'Copy content', onSelect: () => { void copyWorkspaceContent(note) } },
+    find: !isSpecialized && {
+      icon: Search, label: t('editor.findReplace', 'Find & replace'), onSelect: () => setFindReplaceOpen(true),
+    },
+    details: showBack && { icon: Info, label: 'Note details', onSelect: () => setMobileInspectorOpen(true) },
+    comments: commentsEnabled && { icon: MessageSquare, label: 'Comments', onSelect: () => setCommentsOpen(true) },
+    attachments: { icon: Paperclip, label: 'Attachments and recordings', onSelect: () => setResourceManagerOpen(true) },
+    export: { icon: Download, label: t('editor.export', 'Export'), onSelect: () => setExportModalOpen(true) },
+    history: {
+      icon: History, label: t('editor.versionHistory', 'Version history'), onSelect: () => setVersionHistoryOpen(true, note.id),
+    },
+    voice: !isReadOnly && { icon: Mic, label: t('editor.voiceInput', 'Voice input'), onSelect: () => setVoiceInputActive(true) },
+    ...(canEditDocument && {
+      link: {
+        icon: Link2,
+        label: t('editor.insertNoteLink', 'Insert note link'),
+        onSelect: () => {
+          const rect = menuButtonRef.current?.getBoundingClientRect()
+          setNoteLinkPopoverOpen(true, { x: rect?.left || 100, y: (rect?.bottom || 100) + 8 })
+        },
+      },
+      image: { icon: ImageIcon, label: t('editor.insertImage', 'Insert image'), onSelect: () => setImageUploadOpen(true) },
+      focus: { icon: Focus, label: t('editor.focusMode', 'Focus mode'), onSelect: () => setFocusModeOpen(true) },
+    }),
+    ...(!isShared && {
+      star: {
+        icon: Star,
+        label: note.starred ? t('editor.unfavourite', 'Remove from favorites') : t('editor.favourite', 'Add to favorites'),
+        shortLabel: 'Favorite',
+        active: note.starred,
+        onSelect: () => toggleStar(note.id),
+      },
+      pin: {
+        icon: Pin,
+        label: note.pinned ? t('editor.unpin', 'Unpin note') : t('editor.pin', 'Pin note'),
+        shortLabel: 'Pin',
+        active: note.pinned,
+        onSelect: () => togglePin(note.id),
+      },
+      tags: { icon: Tag, label: t('editor.tags', 'Tags'), shortLabel: t('editor.tags', 'Tags'), onSelect: () => setTagPickerOpen(true) },
+      move: {
+        icon: FolderOpen, label: t('editor.moveToFolder', 'Move to folder'), shortLabel: 'Move', onSelect: () => setFolderPickerOpen(true),
+      },
+      duplicate: { icon: Copy, label: t('editor.duplicate', 'Duplicate note'), onSelect: () => duplicateNote(note.id) },
+      template: { icon: LayoutTemplate, label: 'Save as template', onSelect: () => setTemplateSaveOpen(true) },
+      share: cloudEnabled && { icon: Share2, label: t('editor.share', 'Share note'), onSelect: () => setShareModalOpen(true, note.id) },
+      import: { icon: Upload, label: t('editor.import', 'Import'), onSelect: () => setImportModalOpen(true) },
+      reminder: { icon: Bell, label: t('editor.setReminder', 'Set reminder'), onSelect: () => setReminderModalOpen(true, note.id) },
+      archive: { icon: Archive, label: t('editor.archive', 'Archive note'), onSelect: () => archiveNote(note.id) },
+      trash: { icon: Trash2, label: t('editor.moveToTrash', 'Move to trash'), danger: true, onSelect: handleDelete },
+    }),
+  }
+
   return (
     <div ref={workspaceRootRef} className="qn-workspace-zoom-root editor-paper flex h-full w-full min-w-0 flex-col bg-surface">
       <FindReplaceBar editor={editorRef} isOpen={findReplaceOpen} onClose={() => setFindReplaceOpen(false)} />
@@ -661,7 +717,7 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
                 {!isShared && (
                   <IconButton
                     icon={Star}
-                    label={note.starred ? t('editor.unfavourite', 'Remove from favourites') : t('editor.favourite', 'Add to favourites')}
+                    label={note.starred ? t('editor.unfavourite', 'Remove from favorites') : t('editor.favourite', 'Add to favorites')}
                     active={note.starred}
                     tone="favorite"
                     iconClassName={note.starred ? 'fill-current' : ''}
@@ -810,150 +866,14 @@ export default function NoteEditor({ onBack, showBack = false, backLabel }) {
       )}
 
       {/* Overlays */}
-      <Menu
+      <NoteActionsMenu
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         anchorRef={menuButtonRef}
-        placement="bottom-end"
         label={t('editor.moreActions', 'Note actions')}
-        width={230}
-      >
-        <MenuItem icon={Copy} onClick={() => { void copyWorkspaceContent(note); setMenuOpen(false) }}>Copy content</MenuItem>
-        {!isSpecialized && (
-          <MenuItem
-            icon={Search}
-            onClick={() => {
-              setFindReplaceOpen(true)
-              setMenuOpen(false)
-            }}
-          >
-            {t('editor.findReplace', 'Find & replace')}
-          </MenuItem>
-        )}
-        {!isShared && (
-          <MenuItem
-            icon={Star}
-            onClick={() => {
-              toggleStar(note.id)
-              setMenuOpen(false)
-            }}
-          >
-            {note.starred
-              ? t('editor.unfavourite', 'Remove from favourites')
-              : t('editor.favourite', 'Add to favourites')}
-          </MenuItem>
-        )}
-        {!isShared && (
-          <MenuItem
-            icon={Pin}
-            onClick={() => {
-              togglePin(note.id)
-              setMenuOpen(false)
-            }}
-          >
-            {note.pinned ? t('editor.unpin', 'Unpin note') : t('editor.pin', 'Pin note')}
-          </MenuItem>
-        )}
-        {!isShared && (
-          <MenuItem
-            icon={Tag}
-            onClick={() => {
-              setMenuOpen(false)
-              setTagPickerOpen(true)
-            }}
-          >
-            {t('editor.tags', 'Tags')}
-          </MenuItem>
-        )}
-        {showBack && (
-          <MenuItem icon={Info} onClick={() => { setMobileInspectorOpen(true); setMenuOpen(false) }}>
-            Note details
-          </MenuItem>
-        )}
-        <MenuSeparator />
-        {!isShared && (
-          <MenuItem icon={Copy} onClick={() => { duplicateNote(note.id); setMenuOpen(false) }}>
-            {t('editor.duplicate', 'Duplicate note')}
-          </MenuItem>
-        )}
-        {!isShared && (
-          <MenuItem icon={LayoutTemplate} onClick={() => { setTemplateSaveOpen(true); setMenuOpen(false) }}>
-            Save as template
-          </MenuItem>
-        )}
-        {cloudEnabled && !isShared && (
-          <MenuItem icon={Share2} onClick={() => { setShareModalOpen(true, note.id); setMenuOpen(false) }}>
-            {t('editor.share', 'Share note')}
-          </MenuItem>
-        )}
-        {!isShared && (
-          <MenuItem icon={FolderOpen} onClick={() => { setMenuOpen(false); setFolderPickerOpen(true) }}>
-            {t('editor.moveToFolder', 'Move to folder')}
-          </MenuItem>
-        )}
-        <MenuSeparator />
-        {commentsEnabled && (
-          <MenuItem icon={MessageSquare} onClick={() => { setCommentsOpen(true); setMenuOpen(false) }}>
-            Comments
-          </MenuItem>
-        )}
-        <MenuItem icon={Paperclip} onClick={() => { setResourceManagerOpen(true); setMenuOpen(false) }}>
-          Attachments and recordings
-        </MenuItem>
-        <MenuItem icon={Download} onClick={() => { setExportModalOpen(true); setMenuOpen(false) }}>
-          {t('editor.export', 'Export')}
-        </MenuItem>
-        {!isShared && (
-          <MenuItem icon={Upload} onClick={() => { setImportModalOpen(true); setMenuOpen(false) }}>
-            {t('editor.import', 'Import')}
-          </MenuItem>
-        )}
-        <MenuItem icon={History} onClick={() => { setVersionHistoryOpen(true, note.id); setMenuOpen(false) }}>
-          {t('editor.versionHistory', 'Version history')}
-        </MenuItem>
-        {!isShared && (
-          <MenuItem icon={Bell} onClick={() => { setReminderModalOpen(true, note.id); setMenuOpen(false) }}>
-            {t('editor.setReminder', 'Set reminder')}
-          </MenuItem>
-        )}
-        {!isSpecialized && !isReadOnly && (
-          <>
-            <MenuSeparator />
-            <MenuItem
-              icon={Link2}
-              onClick={() => {
-                const rect = menuButtonRef.current?.getBoundingClientRect()
-                setNoteLinkPopoverOpen(true, { x: rect?.left || 100, y: (rect?.bottom || 100) + 8 })
-                setMenuOpen(false)
-              }}
-            >
-              {t('editor.insertNoteLink', 'Insert note link')}
-            </MenuItem>
-            <MenuItem icon={ImageIcon} onClick={() => { setImageUploadOpen(true); setMenuOpen(false) }}>
-              {t('editor.insertImage', 'Insert image')}
-            </MenuItem>
-            <MenuItem icon={Focus} onClick={() => { setFocusModeOpen(true); setMenuOpen(false) }}>
-              {t('editor.focusMode', 'Focus mode')}
-            </MenuItem>
-          </>
-        )}
-        {!isReadOnly && (
-          <MenuItem icon={Mic} onClick={() => { setVoiceInputActive(true); setMenuOpen(false) }}>
-            {t('editor.voiceInput', 'Voice input')}
-          </MenuItem>
-        )}
-        {!isShared && (
-          <>
-            <MenuSeparator />
-            <MenuItem icon={Archive} onClick={() => { archiveNote(note.id); setMenuOpen(false) }}>
-              {t('editor.archive', 'Archive note')}
-            </MenuItem>
-            <MenuItem icon={Trash2} tone="danger" onClick={handleDelete}>
-              {t('editor.moveToTrash', 'Move to trash')}
-            </MenuItem>
-          </>
-        )}
-      </Menu>
+        sheet={showBack}
+        actions={noteActions}
+      />
 
       <Menu
         open={folderPickerOpen}

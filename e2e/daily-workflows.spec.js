@@ -10,19 +10,20 @@ test.describe('daily workspace workflows', () => {
     await signIn(page)
   })
 
-  test('Today reopens one journal instead of creating duplicates', async ({ page }) => {
-    const allNotes = page.getByRole('button', { name: /All Notes/ })
-    const today = page.getByRole('button', { name: 'Today', exact: true })
+  test('Today opens the agenda without creating notes', async ({ page }) => {
+    const rail = page.getByRole('navigation', { name: 'Workspace', exact: true })
+    const allNotes = rail.getByRole('button', { name: /^All Notes/ })
+    const today = rail.getByRole('button', { name: /^Today/ })
+    await expect(allNotes).toHaveText(/\d$/)
     const initialText = await allNotes.textContent()
 
-    await today.click()
-    await expect(page.getByRole('textbox', { name: 'Journal workspace' })).toHaveValue(/.+/)
-    const afterCreateText = await allNotes.textContent()
-    expect(afterCreateText).not.toBe(initialText)
-
-    await today.click()
-    await expect(allNotes).toHaveText(afterCreateText)
-    await expect(today).toHaveAttribute('aria-current', 'page')
+    for (let visit = 0; visit < 2; visit += 1) {
+      await today.click()
+      await expect(page.locator('section[aria-label="Today"]')).toBeVisible()
+      await expect(allNotes).toHaveText(initialText)
+      await expect(today).toHaveAttribute('aria-current', 'page')
+      await expect(allNotes).not.toHaveAttribute('aria-current', 'page')
+    }
   })
 
   test('task center aggregates and updates document checkboxes', async ({ page }) => {

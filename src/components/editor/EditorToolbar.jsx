@@ -81,6 +81,7 @@ import { BREAKPOINTS, useMediaQuery } from '../../hooks/useBreakpoint'
 import { useTranslation } from '../../lib/useTranslation'
 import {
   getFocusable,
+  ScrollStrip,
   useAnchoredPosition,
   useEscapeKey,
 } from '../ui'
@@ -172,7 +173,7 @@ function PortalTooltip({ children, title, shortcut, anchorRef }) {
 
   return (
     <>
-      <div
+      <div data-has-tooltip
         onMouseEnter={() => setVisible(true)}
         onMouseLeave={() => setVisible(false)}
         onFocus={() => setVisible(true)}
@@ -908,9 +909,9 @@ export default function EditorToolbar({
         aria-labelledby={`qn-ribbon-tab-${activeTab}`}
         className={`${mobilePanelOpen ? 'block' : 'hidden'} md:block`}
       >
-        <div
+        <ScrollStrip
           id="qn-editor-toolbar"
-          ref={toolbarRef}
+          rowRef={toolbarRef}
           role="toolbar"
           aria-label={`${activeTab[0].toUpperCase()}${activeTab.slice(1)} ribbon commands`}
           onFocusCapture={handleToolbarFocus}
@@ -1350,10 +1351,10 @@ export default function EditorToolbar({
                 </div>
               </fieldset>
               <fieldset className="sm:col-span-2">
-                <legend className="mb-1 text-ui-xs font-semibold uppercase tracking-wide text-content-subtle">Tick colour</legend>
+                <legend className="mb-1 text-ui-xs font-semibold uppercase tracking-wide text-content-subtle">Tick color</legend>
                 <div className="flex gap-1">
                   {['accent', 'blue', 'purple', 'amber', 'rose', 'slate'].map((value) => (
-                    <button key={value} type="button" aria-label={`${value} tick colour`} aria-pressed={activeCheckboxColor === value} title={value} onMouseDown={(event) => event.preventDefault()} onClick={() => updateChecklistAppearance({ checkboxColor: value }, `${value === 'accent' ? 'QuickNotes teal' : value} tick colour`)} className={`qn-check-colour qn-check-colour--${value}`}>
+                    <button key={value} type="button" aria-label={`${value} tick color`} aria-pressed={activeCheckboxColor === value} title={value} onMouseDown={(event) => event.preventDefault()} onClick={() => updateChecklistAppearance({ checkboxColor: value }, `${value === 'accent' ? 'QuickNotes teal' : value} tick color`)} className={`qn-check-colour qn-check-colour--${value}`}>
                       {activeCheckboxColor === value && <Check className="h-3.5 w-3.5 text-white drop-shadow-sm" aria-hidden="true" />}
                     </button>
                   ))}
@@ -2004,7 +2005,7 @@ export default function EditorToolbar({
         <Keyboard className="h-4 w-4" />
       </ToolbarButton>
       </div>
-      </div>
+      </ScrollStrip>
       </div>
       </div>
     </ToolbarActionContext.Provider>

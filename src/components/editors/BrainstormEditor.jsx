@@ -14,7 +14,8 @@ import {
   ThumbsUp,
   Trash2,
 } from 'lucide-react'
-import { Button, IconButton, Input, Modal, Select, Textarea } from '../ui'
+import { Button, IconButton, Input, Modal, Select, Textarea, useUndoableRemoval } from '../ui'
+import { restoreItem } from '../../lib/restoreItem'
 import { generateId } from './noteTypes'
 import StructuredWorkspaceShell, { WorkspaceSection, WorkspaceTabs } from './StructuredWorkspaceShell'
 import SpatialEditor from '../spatial/SpatialEditor'
@@ -95,7 +96,11 @@ export default function BrainstormEditor({ data, onChange, note, noteTitle, onTi
     }, ...ideas])
   }
 
+  const offerUndo = useUndoableRemoval()
   const deleteIdea = (id) => {
+    const index = brainstormData.ideas.findIndex((idea) => idea.id === id)
+    const removed = brainstormData.ideas[index]
+    offerUndo(`Deleted "${removed.text}"`, () => update('ideas', (ideas) => restoreItem(ideas, removed, index)))
     update('ideas', (ideas) => ideas.filter((idea) => idea.id !== id))
     setExpandedIdea((current) => current === id ? null : current)
   }
@@ -123,6 +128,14 @@ export default function BrainstormEditor({ data, onChange, note, noteTitle, onTi
 
   const deleteCategory = (id) => {
     if (id === 'uncategorized') return
+    const index = brainstormData.categories.findIndex((category) => category.id === id)
+    const removed = brainstormData.categories[index]
+    const members = new Set(brainstormData.ideas.filter((idea) => idea.category === id).map((idea) => idea.id))
+    offerUndo(`Deleted "${removed.name}"`, () => setBrainstormData((current) => ({
+      ...current,
+      categories: restoreItem(current.categories, removed, index),
+      ideas: current.ideas.map((idea) => members.has(idea.id) && idea.category === 'uncategorized' ? { ...idea, category: id } : idea),
+    })))
     setBrainstormData((current) => ({
       ...current,
       categories: current.categories.filter((category) => category.id !== id),

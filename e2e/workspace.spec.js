@@ -255,12 +255,12 @@ test.describe('workspace', () => {
     await createNote(page, title)
 
     const editorBar = page.locator('.qn-ribbon-note-bar')
-    const directFavourite = editorBar.getByRole('button', { name: /add to favourites/i })
+    const directFavourite = editorBar.getByRole('button', { name: /add to favorites/i })
     if (await directFavourite.isVisible()) {
       await directFavourite.click()
     } else {
       await editorBar.getByRole('button', { name: /^more actions$/i }).click()
-      await page.getByRole('menuitem', { name: /add to favourites/i }).click()
+      await page.getByRole('menuitem', { name: /add to favorites/i }).click()
     }
     await page.getByRole('button', { name: /^favorites/i }).click()
     await expect(page.getByRole('button', { name: new RegExp(title, 'i') }).first()).toBeVisible()

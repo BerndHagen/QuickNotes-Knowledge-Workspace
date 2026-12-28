@@ -226,3 +226,17 @@ export async function createNote(page, title) {
   await titleInput.blur()
   return title
 }
+
+/**
+ * Continues in a note that was created a moment ago. A phone shows one pane at
+ * a time and must have opened the note by itself; beside a list it is selected.
+ */
+export async function openCreatedNote(page, title) {
+  const card = page.locator('.note-card', { hasText: title })
+  if (page.viewportSize().width >= 768) {
+    await card.click()
+    return
+  }
+  await expect(page.getByRole('dialog', { name: /new workspace/i })).toBeHidden()
+  await expect(card).toBeHidden()
+}

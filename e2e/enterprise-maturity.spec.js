@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoHorizontalOverflow, signIn } from './helpers'
+import { collectErrors, expectNoHorizontalOverflow, openCreatedNote, signIn } from './helpers'
 
 async function createFocusedWorkspace(page, { type, starter, title, className, mobile = false }) {
   await page.getByRole('button', { name: 'Create workspace' }).click()
@@ -11,7 +11,7 @@ async function createFocusedWorkspace(page, { type, starter, title, className, m
   await dialog.getByText(starter, { exact: true }).click()
   await dialog.getByLabel('Note title').fill(title)
   await dialog.getByRole('button', { name: /^Create / }).click()
-  if (mobile) await page.locator('.note-card', { hasText: title }).click()
+  if (mobile) await openCreatedNote(page, title)
   const editor = page.locator(className)
   await expect(editor).toBeVisible()
   return editor
@@ -27,7 +27,7 @@ test.describe('enterprise UI maturity regressions', () => {
     const actionGroup = cardFrame.locator('.qn-card-action').first().locator('..')
 
     await expect(card.getByTitle('Pinned')).toBeVisible()
-    await expect(card.getByTitle('Favourite')).toBeVisible()
+    await expect(card.getByTitle('Favorite')).toBeVisible()
     await expect(actionGroup).toHaveCSS('opacity', '0')
     await expect(actionGroup).toHaveCSS('pointer-events', 'none')
 
@@ -42,8 +42,8 @@ test.describe('enterprise UI maturity regressions', () => {
     await signIn(page)
 
     const listStar = page.locator('.note-card').filter({ hasText: 'Welcome to QuickNotes' })
-      .getByTitle('Favourite').locator('svg')
-    const editorStar = page.getByRole('button', { name: /remove from favourites/i }).first().locator('svg')
+      .getByTitle('Favorite').locator('svg')
+    const editorStar = page.getByRole('button', { name: /remove from favorites/i }).first().locator('svg')
     const listColor = await listStar.evaluate((icon) => getComputedStyle(icon).color)
     await expect(editorStar).toHaveCSS('color', listColor)
 
@@ -251,7 +251,7 @@ test.describe('enterprise UI maturity regressions', () => {
     expect(contrast.every(({ ratio }) => ratio >= 4.5), JSON.stringify(contrast)).toBe(true)
   })
 
-  test('keeps mobile task copy readable and places secondary actions on their own row', async ({ page }) => {
+  test('keeps mobile task copy readable with its secondary actions beside it', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const errors = collectErrors(page)
     await signIn(page)
@@ -269,7 +269,8 @@ test.describe('enterprise UI maturity regressions', () => {
     const [copyBox, actionsBox] = await Promise.all([taskCopy.boundingBox(), actions.boundingBox()])
 
     expect(copyBox.width).toBeGreaterThan(220)
-    expect(actionsBox.y).toBeGreaterThan(copyBox.y + copyBox.height)
+    expect(actionsBox.x).toBeGreaterThanOrEqual(copyBox.x + copyBox.width)
+    expect(actionsBox.y).toBeLessThan(copyBox.y + copyBox.height)
     await expectNoHorizontalOverflow(page)
     expect(errors).toEqual([])
   })

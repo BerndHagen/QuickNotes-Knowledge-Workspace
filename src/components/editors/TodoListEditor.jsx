@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
-import { Button, Menu, MenuItem, MenuSeparator } from '../ui'
+import { Button, CompleteToggle, IconButton, Menu, MenuItem, MenuSeparator, PriorityLabel, PriorityMenuItems, useUndoableRemoval } from '../ui'
+import { restoreItem } from '../../lib/restoreItem'
+import { formatDateLabel } from '../../lib/utils'
 import {
   Plus,
   Trash2,
   Calendar,
-  Flag,
   ChevronDown,
   ChevronRight,
   CheckCircle2,
@@ -27,12 +28,8 @@ import { useLatestValue } from './useLatestValue'
 import { useEditorDataSync } from './useEditorDataSync'
 import StructuredWorkspaceShell, { WorkspaceSection, WorkspaceTabs } from './StructuredWorkspaceShell'
 import { ConfirmDialog } from '../FolderDialogs'
-const PRIORITIES = {
-  high: { label: 'High', className: 'text-danger-text' },
-  medium: { label: 'Medium', className: 'text-content' },
-  low: { label: 'Low', className: 'text-content-muted' },
-  none: { label: 'None', className: 'text-content-subtle' },
-}
+import { normalizeTaskPriority, TASK_PRIORITIES } from '../../lib/taskPriority'
+
 const FILTERS = [
   { id: 'all', label: 'All', icon: ListTodo },
   { id: 'today', label: 'Today', icon: Clock },
@@ -40,7 +37,7 @@ const FILTERS = [
   { id: 'overdue', label: 'Overdue', icon: AlertCircle },
   { id: 'active', label: 'Active', icon: Circle },
   { id: 'completed', label: 'Completed', icon: CheckCircle2 },
-  { id: 'starred', label: 'Favourites', icon: Star },
+  { id: 'starred', label: 'Favorites', icon: Star },
 ]
 const SORT_OPTIONS = [
   { id: 'priority', label: 'Priority' },
@@ -109,8 +106,12 @@ export default function TodoListEditor({ data, onChange, noteTitle, onTitleChang
       task.id === taskId ? { ...task, ...updates } : task
     ))
   }
+  const offerUndo = useUndoableRemoval()
   const deleteTask = (taskId) => {
+    const index = tasks.findIndex((task) => task.id === taskId)
+    const removed = tasks[index]
     setTasks((currentTasks) => currentTasks.filter(task => task.id !== taskId))
+    offerUndo(`Deleted "${removed.text}"`, () => setTasks((current) => restoreItem(current, removed, index)))
   }
   const duplicateTask = (task) => {
     const newTask = {
@@ -151,6 +152,11 @@ export default function TodoListEditor({ data, onChange, noteTitle, onTitleChang
     }))
   }
   const deleteSubtask = (taskId, subtaskId) => {
+    const subtasks = tasks.find((task) => task.id === taskId).subtasks
+    const index = subtasks.findIndex((subtask) => subtask.id === subtaskId)
+    const removed = subtasks[index]
+    offerUndo(`Deleted "${removed.text}"`, () => setTasks((current) => current.map((task) =>
+      task.id === taskId ? { ...task, subtasks: restoreItem(task.subtasks, removed, index) } : task)))
     setTasks((currentTasks) => currentTasks.map(task => {
       if (task.id === taskId) {
         return {
@@ -364,6 +370,15 @@ export default function TodoListEditor({ data, onChange, noteTitle, onTitleChang
     </>
   )
 }
+/** The native field only opens from its own small glyph; open it from anywhere on the control. */
+const openDatePicker = (input) => {
+  try {
+    input.showPicker?.()
+  } catch {
+    // Browsers without a picker for this field still accept typed dates.
+  }
+}
+
 function TaskItem({
   task,
   isExpanded,
@@ -395,7 +410,7 @@ function TaskItem({
     }
   }, [isEditing])
 
-  const priority = PRIORITIES[task.priority]
+  const priority = normalizeTaskPriority(task.priority)
   const recurrence = normalizeRecurrence(task.recurrence)
   const isOverdue = task.dueDate && task.dueDate < formatDateKey() && !task.completed
   const subtaskProgress = task.subtasks.length > 0 
@@ -411,17 +426,11 @@ function TaskItem({
       }`}
     >
       <div className="qn-task-main flex items-center gap-3 p-3">
-        <button
+        <CompleteToggle
+          completed={task.completed}
+          label={task.completed ? `Mark ${task.text} incomplete` : `Complete ${task.text}`}
           onClick={onToggle}
-          aria-label={task.completed ? `Mark ${task.text} incomplete` : `Complete ${task.text}`}
-          className="qn-square-control flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control transition-colors hover:bg-surface-active"
-        >
-          {task.completed ? (
-            <CheckCircle2 className="h-6 w-6 text-success-text" />
-          ) : (
-            <Circle className="h-6 w-6 text-content-subtle hover:text-accent-text" />
-          )}
-        </button>
+        />
         <div className="flex-1 min-w-0">
           {isEditing ? (
             <input
@@ -435,23 +444,26 @@ function TaskItem({
                 if (e.key === 'Escape') onCancelEdit()
               }}
               onBlur={() => onSaveEdit(editText)}
-              className="w-full rounded border border-accent bg-surface-sunken px-2 py-1 text-content outline-none"
+              className="w-full rounded border border-accent bg-surface-raised px-2 py-1 text-content outline-none focus:border-accent"
             />
           ) : (
             <div 
               className={`font-medium cursor-pointer ${
  task.completed ? 'line-through text-content-subtle' : 'text-content'
  }`}
+              title="Click for details, double-click to rename"
+              onClick={(event) => { if (event.detail < 2) onExpand() }}
               onDoubleClick={onEdit}
             >
               {task.text}
             </div>
           )}
           <div className="flex items-center gap-2 mt-1 flex-wrap">
+            {priority !== 'none' && <PriorityLabel value={priority} className="qn-priority-summary" />}
             {task.dueDate && (
               <span className={`qn-task-metadata ${isOverdue ? 'text-danger-text' : ''}`}>
-                <Calendar className="w-3 h-3" />
-                {parseDateKey(task.dueDate).toLocaleDateString('en-US')}
+                <Calendar className="w-3 h-3" aria-hidden="true" />
+                {isOverdue ? 'Overdue · ' : ''}{formatDateLabel(task.dueDate)}
               </span>
             )}
             {task.subtasks.length > 0 && (
@@ -470,25 +482,29 @@ function TaskItem({
           </div>
         </div>
         <div className="qn-task-actions flex flex-shrink-0 items-center gap-2">
-          <button
+          <IconButton
+            icon={Star}
+            size="sm"
+            tone="favorite"
+            active={task.starred}
+            aria-pressed={Boolean(task.starred)}
+            label={task.starred ? `Remove star from ${task.text}` : `Star ${task.text}`}
+            iconClassName={task.starred ? 'fill-current' : ''}
+            className="qn-task-quick-star"
             onClick={() => onUpdate({ starred: !task.starred })}
-            aria-label={task.starred ? `Remove star from ${task.text}` : `Star ${task.text}`}
-            aria-pressed={task.starred}
-            className={`qn-task-quick-star p-1 rounded transition-colors ${
- task.starred ? 'text-warning' : 'text-content-subtle hover:text-warning'
- }`}
-          >
-            <Star className={`w-5 h-5 ${task.starred ? 'fill-current' : ''}`} />
-          </button>
+          />
           <div className="qn-task-quick-priority relative" ref={priorityRef}>
           <button
+            type="button"
             onClick={() => setShowPriorityMenu(!showPriorityMenu)}
-            aria-label={`Set priority for ${task.text}. Current priority: ${priority.label}`}
+            aria-label={`Set priority for ${task.text}. Current priority: ${TASK_PRIORITIES[priority].label}`}
+            aria-haspopup="menu"
             aria-expanded={showPriorityMenu}
-            className={`qn-square-control rounded-control p-1.5 transition-colors hover:bg-surface-hover ${priority.className}`}
-            title={`Priority: ${priority.label}`}
+            className="qn-priority-control"
+            data-priority={priority}
+            title={`Priority: ${TASK_PRIORITIES[priority].label}`}
           >
-            <Flag className="w-4 h-4" />
+            <PriorityLabel value={priority} />
           </button>
           
           <Menu
@@ -499,18 +515,10 @@ function TaskItem({
             label={`Set priority for ${task.text}`}
             width={160}
           >
-              {Object.entries(PRIORITIES).map(([key, value]) => (
-                <MenuItem
-                  key={key}
-                  onClick={() => { onUpdate({ priority: key }); setShowPriorityMenu(false) }}
-                  selected={task.priority === key}
-                >
-                  <span className="flex items-center gap-2">
-                    <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{value.label}</span>
-                  </span>
-                </MenuItem>
-              ))}
+              <PriorityMenuItems
+                value={priority}
+                onSelect={(level) => { onUpdate({ priority: level }); setShowPriorityMenu(false) }}
+              />
           </Menu>
           </div>
           <div className="qn-task-quick-date relative group/date">
@@ -518,43 +526,41 @@ function TaskItem({
             type="date"
             value={task.dueDate || ''}
             onChange={(e) => onUpdate({ dueDate: e.target.value || null })}
+            onClick={(event) => openDatePicker(event.currentTarget)}
             aria-label={`Due date for ${task.text}`}
+            title={task.dueDate ? `Due: ${formatDateLabel(task.dueDate)}` : 'Set due date'}
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
             style={{ colorScheme: 'dark light' }}
           />
-          <button 
-            type="button"
-            tabIndex={-1}
+          <span
             aria-hidden="true"
-            className={`p-1.5 rounded-control transition-colors ${
- task.dueDate 
- ? isOverdue 
-                  ? 'bg-red-100 dark:bg-red-900/30 text-red-500 hover:bg-red-200 dark:hover:bg-red-900/50'
-                  : 'bg-accent-soft text-accent-text hover:bg-accent-soft-hover'
-                : 'bg-surface-sunken text-content-muted hover:bg-surface-sunken dark:hover:bg-surface-active'
+            className={`flex h-control-sm w-control-sm items-center justify-center rounded-control transition-colors ${
+              task.dueDate
+                ? isOverdue
+                  ? 'bg-danger-soft text-danger-text group-hover/date:bg-[var(--qn-danger-soft-active)]'
+                  : 'bg-accent-soft text-accent-text group-hover/date:bg-accent-soft-hover'
+                : 'text-content-muted group-hover/date:bg-surface-hover group-hover/date:text-content'
             }`}
-            title={task.dueDate ? `Due: ${parseDateKey(task.dueDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}` : "Set due date"}
           >
             <Calendar className="w-4 h-4" />
-          </button>
+          </span>
           </div>
-          <button
-          onClick={onExpand}
-          aria-label={isExpanded ? `Collapse details for ${task.text}` : `Expand details for ${task.text}`}
-          aria-expanded={isExpanded}
-          className="p-1.5 rounded-lg bg-surface-sunken text-content-muted hover:bg-surface-sunken dark:hover:bg-surface-active transition-colors"
-        >
-          {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-          </button>
+          <IconButton
+            icon={isExpanded ? ChevronDown : ChevronRight}
+            size="sm"
+            label={isExpanded ? `Collapse details for ${task.text}` : `Expand details for ${task.text}`}
+            aria-expanded={isExpanded}
+            onClick={onExpand}
+          />
           <div className="relative" ref={moreRef}>
-          <button
-            onClick={() => setShowMoreMenu(!showMoreMenu)}
-            aria-label={`More actions for ${task.text}`}
+          <IconButton
+            icon={MoreHorizontal}
+            size="sm"
+            label={`More actions for ${task.text}`}
+            aria-haspopup="menu"
             aria-expanded={showMoreMenu}
-            className="p-1.5 rounded-lg bg-surface-sunken text-content-muted hover:bg-surface-sunken dark:hover:bg-surface-active transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
+            onClick={() => setShowMoreMenu(!showMoreMenu)}
+          />
           
           <Menu
             open={showMoreMenu}
@@ -608,7 +614,7 @@ function TaskItem({
                 aria-label={`Priority for ${task.text}`}
                 className="mt-1 h-control-md w-full rounded-control border border-subtle bg-surface-raised px-2 text-content"
               >
-                {Object.entries(PRIORITIES).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
+                {Object.entries(TASK_PRIORITIES).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
               </select>
             </label>
             <label className="min-w-0 text-ui-xs font-medium text-content-muted">
@@ -682,24 +688,19 @@ function TaskItem({
             <div className="space-y-1 mb-2">
               {task.subtasks.map((subtask) => (
                 <div key={subtask.id} className="flex items-center gap-2 group/subtask">
-                  <button
+                  <CompleteToggle
+                    size="sm"
+                    completed={subtask.completed}
+                    label={subtask.completed ? `Mark ${subtask.text} incomplete` : `Complete ${subtask.text}`}
                     onClick={() => onToggleSubtask(subtask.id)}
-                    aria-label={subtask.completed ? `Mark ${subtask.text} incomplete` : `Complete ${subtask.text}`}
-                    className="flex-shrink-0"
-                  >
-                    {subtask.completed ? (
-                      <CheckCircle2 className="h-4 w-4 text-success-text" />
-                    ) : (
-                      <Circle className="h-4 w-4 text-content-subtle hover:text-accent-text" />
-                    )}
-                  </button>
+                  />
                   <span className={`flex-1 text-sm ${subtask.completed ? 'line-through text-content-subtle' : 'text-content-muted'}`}>
                     {subtask.text}
                   </span>
                   <button
                     onClick={() => onDeleteSubtask(subtask.id)}
                     aria-label={`Delete ${subtask.text}`}
-                    className="qn-subtask-row-action p-1 opacity-0 text-content-subtle hover:text-red-500 focus-visible:opacity-100 group-hover/subtask:opacity-100"
+                    className="qn-subtask-row-action p-1 opacity-0 rounded-control text-content-subtle hover:bg-danger-soft hover:text-danger-text focus-visible:opacity-100 group-hover/subtask:opacity-100"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -720,7 +721,7 @@ function TaskItem({
                   }
                 }}
                 placeholder="Add subtask..."
-                className="flex-1 rounded-control border border-subtle bg-surface-sunken px-3 py-1.5 text-sm text-content outline-none focus:border-accent"
+                className="flex-1 rounded-control border border-strong bg-surface-raised px-3 py-1.5 text-sm text-content outline-none focus:border-accent"
               />
               <button
                 onClick={() => {
@@ -729,7 +730,8 @@ function TaskItem({
                     setNewSubtaskText('')
                   }
                 }}
-                className="rounded-control bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent-text hover:bg-accent-soft-hover"
+                disabled={!newSubtaskText.trim()}
+                className="rounded-control bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50 px-3 py-1.5 text-sm font-medium text-accent-text hover:bg-accent-soft-hover"
               >
                 Add
               </button>
@@ -742,7 +744,7 @@ function TaskItem({
               value={task.notes}
               onChange={(e) => onUpdate({ notes: e.target.value })}
               placeholder="Add notes..."
-              className="w-full resize-none rounded-control border border-subtle bg-surface-sunken px-3 py-2 text-sm text-content outline-none focus:border-accent"
+              className="w-full resize-none rounded-control border border-strong bg-surface-raised px-3 py-2 text-sm text-content outline-none focus:border-accent"
               rows={3}
             />
           </div>

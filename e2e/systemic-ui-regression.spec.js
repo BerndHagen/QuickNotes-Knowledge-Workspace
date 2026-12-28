@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { expectNoHorizontalOverflow, signIn } from './helpers'
+import { expectNoHorizontalOverflow, openCreatedNote, signIn } from './helpers'
 
 const createWorkspace = async (page, type, starter, title) => {
   await page.getByRole('button', { name: 'Create workspace' }).click()
@@ -11,7 +11,7 @@ const createWorkspace = async (page, type, starter, title) => {
   await dialog.getByText(starter, { exact: true }).click()
   await dialog.getByLabel('Note title').fill(title)
   await dialog.getByRole('button', { name: /^Create / }).click()
-  await page.locator('.note-card', { hasText: title }).click()
+  await openCreatedNote(page, title)
 }
 
 test.describe('shared workspace interface contracts', () => {

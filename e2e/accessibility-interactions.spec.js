@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { expectNoHorizontalOverflow, signIn } from './helpers'
+import { expectNoHorizontalOverflow, openCreatedNote, signIn } from './helpers'
 
 const createTaskWorkspace = async (page, title) => {
   const trigger = page.getByRole('button', { name: 'Create workspace' })
@@ -24,7 +24,7 @@ const createTaskWorkspace = async (page, title) => {
   await dialog.getByText('Daily priorities', { exact: true }).click()
   await dialog.getByLabel('Note title').fill(title)
   await dialog.getByRole('button', { name: /^Create / }).click()
-  await page.locator('.note-card', { hasText: title }).click()
+  await openCreatedNote(page, title)
   await expect(page.locator('.qn-type-todo')).toBeVisible()
 }
 
@@ -42,7 +42,7 @@ test.describe('real keyboard, reflow, and motion accessibility', () => {
     await expect(todayTab).toBeFocused()
     await expect(todayTab).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('End')
-    const favouriteTab = root.getByRole('tab', { name: /^Favourites/i })
+    const favouriteTab = root.getByRole('tab', { name: /^Favorites/i })
     await expect(favouriteTab).toBeFocused()
     await expect(favouriteTab).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Home')

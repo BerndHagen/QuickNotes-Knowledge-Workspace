@@ -19,6 +19,8 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
   const triggerRef = useRef(null)
   const popoverRef = useRef(null)
   const timeoutRef = useRef(null)
+  // A press opens the note itself; its preview would only cover the text.
+  const pressedRef = useRef(false)
   const previewId = useId()
 
   const { notes, folders } = useNotesStore()
@@ -84,7 +86,7 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
   }, [position])
 
   const showPreview = (delay = 500) => {
-    if (!canPreview) return
+    if (!canPreview || pressedRef.current) return
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
     }
@@ -167,7 +169,14 @@ export default function NotePreviewPopover({ noteId, children, position = 'right
         },
         onMouseLeave: (event) => {
           children.props.onMouseLeave?.(event)
+          pressedRef.current = false
           hidePreview()
+        },
+        onPointerDownCapture: (event) => {
+          children.props.onPointerDownCapture?.(event)
+          pressedRef.current = true
+          if (timeoutRef.current) clearTimeout(timeoutRef.current)
+          setIsVisible(false)
         },
         onFocus: (event) => {
           children.props.onFocus?.(event)

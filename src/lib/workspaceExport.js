@@ -1,3 +1,4 @@
+import { hasDatedPages, writtenDatedPages } from './datedPages'
 import { escapeHtml, sanitizeNoteHtml } from './sanitizeHtml'
 
 const noteDataToHtml = (noteType, noteData, noteTitle) => {
@@ -252,7 +253,7 @@ const noteDataToHtml = (noteType, noteData, noteTitle) => {
         if (!day) return
         const hasTasks = day.tasks && day.tasks.length > 0
         const hasEvents = day.events && day.events.length > 0
-        if (!hasTasks && !hasEvents) return
+        if (!hasTasks && !hasEvents && !day.note && !day.rating) return
         html += `<h3>${dayName.charAt(0).toUpperCase() + dayName.slice(1)}</h3>`
         if (hasEvents) {
           html += '<p><strong>Events:</strong></p><ul>'
@@ -306,8 +307,16 @@ export const getExportableContent = (noteItem) => {
   const escapeData = (value) => typeof value === 'string' ? escapeHtml(value)
     : Array.isArray(value) ? value.map(escapeData)
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, escapeData(item)])) : value
+  const structuredHtml = () => {
+    const data = escapeData(noteItem.noteData)
+    const title = escapeHtml(noteItem.title || '')
+    if (!data || !hasDatedPages(noteItem.noteType)) return noteDataToHtml(noteItem.noteType, data, title)
+    return writtenDatedPages(noteItem.noteType, data)
+      .map((page) => noteDataToHtml(noteItem.noteType, page.data, title))
+      .join('<hr>')
+  }
   const rawContent = ['todo', 'shopping', 'project', 'meeting', 'journal', 'brainstorm', 'weekly'].includes(noteItem.noteType)
-    ? noteDataToHtml(noteItem.noteType, escapeData(noteItem.noteData), escapeHtml(noteItem.title || ''))
+    ? structuredHtml()
     : noteItem.content || ''
   return sanitizeNoteHtml(rawContent)
 }

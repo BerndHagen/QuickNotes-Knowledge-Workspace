@@ -1,4 +1,6 @@
 import { htmlToKnowledgeText } from './knowledge/text'
+import { getDatedPage, hasDatedPages, openingPageKey } from './datedPages'
+import { formatDateLabel } from './utils'
 
 const list = (value) => Array.isArray(value) ? value : []
 const count = (n, label) => `${n} ${label}${n === 1 ? '' : 's'}`
@@ -8,7 +10,9 @@ const names = (items) => items.filter(Boolean).map((item) => text(item.title || 
 /** Pure projection of canonical content. No generated sample content or writes. */
 export function workspacePreview(note, spatial = null) {
   const type = note?.noteType || 'standard'
-  const data = note?.noteData || {}
+  const stored = note?.noteData || {}
+  // Journals and planners show the page they open with.
+  const data = hasDatedPages(type) ? getDatedPage(type, stored, openingPageKey(type, stored)) : stored
   let summary = ''
   let detail = ''
   switch (type) {
@@ -38,11 +42,11 @@ export function workspacePreview(note, spatial = null) {
     case 'meeting': {
       const actions = list(data.actionItems)
       summary = `${count(list(data.attendees).length, 'attendee')} · ${count(list(data.agenda).length, 'agenda item')} · ${actions.filter((item) => !item.completed).length} open actions`
-      detail = [data.date, data.location, names(actions.filter((item) => !item.completed)), text(data.notes), names(list(data.decisions))].filter(Boolean).join('\n')
+      detail = [formatDateLabel(data.date), data.location, names(actions.filter((item) => !item.completed)), text(data.notes), names(list(data.decisions))].filter(Boolean).join('\n')
       break
     }
     case 'journal': {
-      summary = [data.date, data.mood ? `Mood: ${data.mood}/5` : '', `${count(list(data.goals).length, 'goal')}`].filter(Boolean).join(' · ')
+      summary = [formatDateLabel(data.date), data.mood ? `Mood: ${data.mood}/5` : '', `${count(list(data.goals).length, 'goal')}`].filter(Boolean).join(' · ')
       detail = [text(data.freeWrite), names(list(data.highlights)), names(list(data.gratitude).filter(Boolean)), text(data.challenges), text(data.lessons)].filter(Boolean).join('\n')
       break
     }
@@ -61,7 +65,7 @@ export function workspacePreview(note, spatial = null) {
       const tasks = days.flatMap((day) => list(day.tasks))
       const events = days.flatMap((day) => list(day.events))
       summary = `${tasks.filter((task) => task.completed).length}/${tasks.length} tasks complete · ${count(events.length, 'event')} · ${count(list(data.weeklyGoals).length, 'goal')}`
-      detail = [data.weekStart, names(tasks.filter((task) => !task.completed)), names(events), ...days.map((day) => text(day.note))].filter(Boolean).join('\n')
+      detail = [data.weekStart && `Week of ${formatDateLabel(data.weekStart)}`, names(tasks.filter((task) => !task.completed)), names(events), ...days.map((day) => text(day.note))].filter(Boolean).join('\n')
       break
     }
     case 'paper':

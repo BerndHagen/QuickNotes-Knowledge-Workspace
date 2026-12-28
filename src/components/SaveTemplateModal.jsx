@@ -88,7 +88,7 @@ export default function SaveTemplateModal() {
           <Checkbox checked={favorite} onChange={(event) => setFavorite(event.target.checked)} className="mt-0.5" />
           <span>
             <span className="block text-ui-md font-medium text-content">Pin in My templates</span>
-            <span className="block text-ui-sm text-content-muted">Favourite templates appear first on every device.</span>
+            <span className="block text-ui-sm text-content-muted">Favorite templates appear first on every device.</span>
           </span>
         </label>
       </div>

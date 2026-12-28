@@ -1,4 +1,5 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { ScrollStrip } from '../ui'
 import FocusedNoteTitle from './FocusedNoteTitle'
 
 /**
@@ -34,9 +35,14 @@ export default function StructuredWorkspaceShell({
       </header>
 
       {commands && (
-        <nav className="qn-structured-commands" aria-label={`${typeLabel} views and commands`}>
+        <ScrollStrip
+          as="nav"
+          stripClassName="qn-structured-commands-strip"
+          className="qn-structured-commands"
+          aria-label={`${typeLabel} views and commands`}
+        >
           {commands}
-        </nav>
+        </ScrollStrip>
       )}
 
       <fieldset disabled={contentReadOnly} className="qn-structured-content min-w-0 border-0 p-0 m-0">{children}</fieldset>
@@ -46,6 +52,17 @@ export default function StructuredWorkspaceShell({
 
 export function WorkspaceTabs({ tabs, activeTab, onChange }) {
   const tabRefs = useRef([])
+  const activeIndex = tabs.findIndex((tab) => tab.id === activeTab)
+
+  // Keeps the open view's tab in sight without moving the page itself.
+  useEffect(() => {
+    const tab = tabRefs.current[activeIndex]
+    const row = tab?.closest('.qn-structured-commands')
+    if (!row) return
+    const [item, frame, margin] = [tab.getBoundingClientRect(), row.getBoundingClientRect(), 52]
+    if (item.left < frame.left + margin) row.scrollLeft += item.left - frame.left - margin
+    else if (item.right > frame.right - margin) row.scrollLeft += item.right - frame.right + margin
+  }, [activeIndex])
 
   const moveFocus = (event, index) => {
     let nextIndex = null

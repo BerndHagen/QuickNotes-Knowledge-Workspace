@@ -7,7 +7,6 @@ import {
   Users,
   Target,
   Edit3,
-  CheckCircle2,
   Milestone,
   BarChart3,
   GripVertical,
@@ -16,7 +15,6 @@ import {
   MoveDown,
   ChevronsUp,
   ChevronsDown,
-  Flag,
   FileText,
   ShieldAlert,
   Scale,
@@ -41,7 +39,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { copyText, projectTaskText } from '../../lib/workspaceClipboard'
-import { formatDateKey, generateId, parseDateKey } from './noteTypes'
+import { formatDateKey, generateId } from './noteTypes'
 import { useLatestValue } from './useLatestValue'
 import { useEditorDataSync } from './useEditorDataSync'
 import StructuredWorkspaceShell, {
@@ -57,13 +55,16 @@ import {
   MenuLabel,
   MenuSeparator,
   Modal,
+  CompleteToggle,
+  PriorityLabel,
+  useUndoableRemoval,
 } from '../ui'
+import { restoreItem } from '../../lib/restoreItem'
+import { formatDateLabel } from '../../lib/utils'
+import { TASK_PRIORITIES } from '../../lib/taskPriority'
 
-const PRIORITIES = {
-  high: { label: 'High', className: 'text-danger-text' },
-  medium: { label: 'Medium', className: 'text-content-muted' },
-  low: { label: 'Low', className: 'text-content-subtle' },
-}
+// Board tasks always carry a priority, so "None" is not offered here.
+const BOARD_PRIORITIES = ['high', 'medium', 'low']
 
 export default function ProjectPlannerEditor({ data, onChange, noteTitle, onTitleChange, readOnly }) {
   const [columns, setColumns] = useState(data?.columns || [
@@ -176,12 +177,23 @@ export default function ProjectPlannerEditor({ data, onChange, noteTitle, onTitl
       })
     })
   }
+  const offerUndo = useUndoableRemoval()
   const deleteTask = (columnId, taskId) => {
+    const source = columns.find((column) => column.id === columnId)
+    const index = source.tasks.findIndex((task) => task.id === taskId)
+    const removed = source.tasks[index]
     setColumns(columns.map(col => {
       if (col.id === columnId) {
         return { ...col, tasks: col.tasks.filter(t => t.id !== taskId) }
       }
       return col
+    }))
+    offerUndo(`Deleted "${removed.title}"`, () => setColumns((current) => {
+      // Its column may have been removed since; the task still comes back.
+      const target = current.some((column) => column.id === columnId) ? columnId : current[0]?.id
+      return current.map((column) => column.id === target
+        ? { ...column, tasks: restoreItem(column.tasks, removed, index) }
+        : column)
     }))
   }
   const locateTask = (currentColumns, taskId) => {
@@ -306,7 +318,10 @@ export default function ProjectPlannerEditor({ data, onChange, noteTitle, onTitl
     ))
   }
   const deleteMilestone = (id) => {
+    const index = milestones.findIndex(m => m.id === id)
+    const removed = milestones[index]
     setMilestones(milestones.filter(m => m.id !== id))
+    offerUndo(`Deleted "${removed.name}"`, () => setMilestones((current) => restoreItem(current, removed, index)))
   }
   const addTeamMember = (name, role, avatar) => {
     const newMember = {
@@ -318,7 +333,10 @@ export default function ProjectPlannerEditor({ data, onChange, noteTitle, onTitl
     setTeam([...team, newMember])
   }
   const deleteTeamMember = (id) => {
+    const index = team.findIndex(m => m.id === id)
+    const removed = team[index]
     setTeam(team.filter(m => m.id !== id))
+    offerUndo(`Removed ${removed.name}`, () => setTeam((current) => restoreItem(current, removed, index)))
   }
 
   const activeTask = activeTaskId ? locateTask(columns, activeTaskId)?.task : null
@@ -674,11 +692,10 @@ function TaskCard({ task, columnId, columns, team, index, itemCount, onDelete, o
     id: task.id,
     data: { type: 'task', columnId },
   })
-  const priority = PRIORITIES[task.priority]
   const assignee = team.find(m => m.id === task.assignee)
   const isOverdue = task.dueDate && task.dueDate < formatDateKey()
   const hasMetadata = Boolean(
-    (task.priority && task.priority !== 'medium')
+    BOARD_PRIORITIES.includes(task.priority)
     || task.dueDate
     || assignee
   )
@@ -700,7 +717,7 @@ function TaskCard({ task, columnId, columns, team, index, itemCount, onDelete, o
         >
           <GripVertical className="h-4 w-4" aria-hidden="true" />
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 cursor-pointer" title="Open task details" onClick={onEdit}>
           <h3>{task.title}</h3>
           {task.description && <p>{task.description}</p>}
         </div>
@@ -717,16 +734,11 @@ function TaskCard({ task, columnId, columns, team, index, itemCount, onDelete, o
       </div>
       {hasMetadata && (
         <div className="qn-project-task-meta">
-          {task.priority && task.priority !== 'medium' && (
-            <span className={priority?.className}>
-              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-              {priority?.label}
-            </span>
-          )}
+          {BOARD_PRIORITIES.includes(task.priority) && <PriorityLabel value={task.priority} />}
           {task.dueDate && (
             <span className={isOverdue ? 'text-danger-text' : ''}>
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-              {parseDateKey(task.dueDate).toLocaleDateString('en-US')}
+              {formatDateLabel(task.dueDate)}
             </span>
           )}
           {assignee && (
@@ -842,8 +854,8 @@ function TaskEditModal({ task, team, columns, onSave, onClose }) {
                 onChange={(e) => setPriority(e.target.value)}
                 className="w-full rounded-lg border border-subtle bg-surface-raised px-3 py-2 text-content outline-none focus:border-accent"
               >
-                {Object.entries(PRIORITIES).map(([key, value]) => (
-                  <option key={key} value={key}>{value.icon} {value.label}</option>
+                {BOARD_PRIORITIES.map((level) => (
+                  <option key={level} value={level}>{TASK_PRIORITIES[level].label}</option>
                 ))}
               </select>
             </div>
@@ -917,14 +929,15 @@ function MilestoneForm({ onSave, onCancel }) {
         />
         <div className="flex gap-2">
           <button
-            onClick={() => name && onSave(name, dueDate || null)}
-            className="flex-1 px-3 py-2 rounded-lg bg-accent hover:bg-accent-hover text-accent-on text-sm"
+            disabled={!name.trim()}
+            onClick={() => onSave(name.trim(), dueDate || null)}
+            className="flex-1 px-3 py-2 rounded-lg bg-accent hover:bg-accent-hover text-accent-on text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             Add Milestone
           </button>
           <button
             onClick={onCancel}
-            className="px-3 py-2 rounded-lg bg-surface-sunken dark:bg-surface-sunken text-content-muted text-sm"
+            className="px-3 py-2 rounded-lg bg-surface-sunken text-content-muted text-sm hover:bg-surface-active hover:text-content"
           >
             Cancel
           </button>
@@ -944,33 +957,23 @@ function MilestoneCard({ milestone, onToggle, onDelete }) {
           ? 'bg-danger-soft border-[var(--qn-danger-border)]'
           : 'bg-surface-raised border-subtle'
     }`}>
-      <button
+      <CompleteToggle
+        completed={milestone.completed}
+        icon={Milestone}
+        label={milestone.completed ? `Mark ${milestone.name} incomplete` : `Complete ${milestone.name}`}
         onClick={onToggle}
-        aria-label={milestone.completed ? `Mark ${milestone.name} incomplete` : `Complete ${milestone.name}`}
-      >
-        {milestone.completed ? (
-          <CheckCircle2 className="h-6 w-6 text-success-text" />
-        ) : (
-          <Milestone className={`w-6 h-6 ${isOverdue ? 'text-red-500' : 'text-accent-text'}`} />
-        )}
-      </button>
+      />
       <div className="flex-1">
         <h3 className={`font-medium ${milestone.completed ? 'line-through text-content-subtle' : 'text-content'}`}>
           {milestone.name}
         </h3>
         {milestone.dueDate && (
           <span className={`text-xs ${isOverdue && !milestone.completed ? 'text-red-500' : 'text-content-muted'}`}>
-            Due: {parseDateKey(milestone.dueDate).toLocaleDateString('en-US')}
+            Due: {formatDateLabel(milestone.dueDate)}
           </span>
         )}
       </div>
-      <button
-        onClick={onDelete}
-        aria-label={`Delete ${milestone.name}`}
-        className="p-1 rounded hover:bg-surface-hover text-content-subtle hover:text-red-500"
-      >
-        <Trash2 className="w-4 h-4" />
-      </button>
+      <IconButton icon={Trash2} size="sm" tone="remove" label={`Delete ${milestone.name}`} onClick={onDelete} />
     </div>
   )
 }
@@ -1000,14 +1003,15 @@ function TeamMemberForm({ onSave, onCancel }) {
         />
         <div className="flex gap-2">
           <button
-            onClick={() => name && onSave(name, role)}
-            className="flex-1 px-3 py-2 rounded-lg bg-accent hover:bg-accent-hover text-accent-on text-sm"
+            disabled={!name.trim()}
+            onClick={() => onSave(name.trim(), role)}
+            className="flex-1 px-3 py-2 rounded-lg bg-accent hover:bg-accent-hover text-accent-on text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             Add Member
           </button>
           <button
             onClick={onCancel}
-            className="px-3 py-2 rounded-lg bg-surface-sunken dark:bg-surface-sunken text-content-muted text-sm"
+            className="px-3 py-2 rounded-lg bg-surface-sunken text-content-muted text-sm hover:bg-surface-active hover:text-content"
           >
             Cancel
           </button>
@@ -1027,13 +1031,7 @@ function TeamMemberCard({ member, tasksAssigned, onDelete }) {
         <p className="text-xs text-content-muted">{member.role || 'Team Member'}</p>
         <p className="text-xs text-accent-text">{tasksAssigned} tasks assigned</p>
       </div>
-      <button
-        onClick={onDelete}
-        aria-label={`Remove ${member.name}`}
-        className="p-1 rounded hover:bg-surface-hover text-content-subtle hover:text-red-500"
-      >
-        <Trash2 className="w-4 h-4" />
-      </button>
+      <IconButton icon={Trash2} size="sm" tone="remove" label={`Remove ${member.name}`} onClick={onDelete} />
     </div>
   )
 }

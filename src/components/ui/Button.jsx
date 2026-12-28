@@ -103,6 +103,11 @@ const ICON_BUTTON_SIZES = {
  * both leaves the winner up to stylesheet order rather than intent.
  */
 const TONES = {
+  // Removes something: neutral in a list of rows, red once pointed at.
+  remove: {
+    base: 'text-content-subtle hover:bg-danger-soft hover:text-danger-text',
+    active: 'bg-danger-soft text-danger-text',
+  },
   onBanner: {
     base: 'text-banner-muted hover:bg-banner-hover hover:text-banner-text',
     active: 'bg-banner-hover text-banner-text',
